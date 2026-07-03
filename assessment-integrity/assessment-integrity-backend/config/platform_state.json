@@ -17,6 +17,13 @@
   },
   "selfHealingLogs": [
     {
+      "id": "sh-s00mjjg",
+      "timestamp": "2026-07-03T15:13:08.464Z",
+      "component": "Ollama Local LLM Agent",
+      "action": "Local API ping timed out. Restarted local background instance.",
+      "status": "HEALED"
+    },
+    {
       "id": "sh-tli7ml6",
       "timestamp": "2026-07-03T15:09:38.399Z",
       "component": "Ollama Local LLM Agent",
@@ -707,13 +714,6 @@
       "timestamp": "2026-07-03T08:59:32.609Z",
       "component": "Ollama Local LLM Agent",
       "action": "Local API ping timed out. Restarted local background instance.",
-      "status": "HEALED"
-    },
-    {
-      "id": "sh-i5dl5as",
-      "timestamp": "2026-07-03T08:59:02.605Z",
-      "component": "WebSocket Proctoring Stream",
-      "action": "Detected 3 orphan streams. Auto-cleaned socket connection leaks.",
       "status": "HEALED"
     }
   ]

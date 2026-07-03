@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { io } from "socket.io-client";
 import {
   ShieldCheck,
   AlertTriangle,
@@ -11,7 +12,11 @@ import {
   HelpCircle,
   Loader2,
   ScanFace,
-  Volume2
+  Volume2,
+  Users,
+  MessageSquare,
+  EyeOff,
+  Smartphone
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -108,6 +113,8 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
   const [detectionProgress, setDetectionProgress] = useState(0);
   const [isAutoCapturing, setIsAutoCapturing] = useState(false);
   const captureVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [isExamPaused, setIsExamPaused] = useState(false);
+  const [isExamTerminated, setIsExamTerminated] = useState(false);
   
   // Timer state
   const [timeLeft, setTimeLeft] = useState(0); // seconds
@@ -131,6 +138,11 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
   const [showLookAwayAlert, setShowLookAwayAlert] = useState(false);
   const [showFaceMissingAlert, setShowFaceMissingAlert] = useState(false);
   const [showNoiseAlert, setShowNoiseAlert] = useState(false);
+  const [showTabSwitchAlert, setShowTabSwitchAlert] = useState(false);
+  const [showMultipleFacesAlert, setShowMultipleFacesAlert] = useState(false);
+  const [showTalkingAlert, setShowTalkingAlert] = useState(false);
+  const [showSleepingAlert, setShowSleepingAlert] = useState(false);
+  const [showForbiddenObjectAlert, setShowForbiddenObjectAlert] = useState<string | null>(null);
   const [examFinished, setExamFinished] = useState(false);
   const [showResumeModal, setShowResumeModal] = useState(false);
 
@@ -206,6 +218,12 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
             setIntegrityScore(attemptObj.integrityScore);
           }
 
+          if (attemptObj.proctoringStatus === "PAUSED") {
+            setIsExamPaused(true);
+          } else if (attemptObj.proctoringStatus === "TERMINATED") {
+            setIsExamTerminated(true);
+          }
+
           // If resume count is greater than 0, show the resume overlay modal
           if (attemptObj.resumeCount > 0) {
             setShowResumeModal(true);
@@ -225,6 +243,20 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
   useEffect(() => {
     initializeExam();
   }, [assessmentId]);
+
+  // Request fullscreen mode helper
+  const requestFullscreen = () => {
+    try {
+      const element = document.documentElement;
+      if (element.requestFullscreen) {
+        element.requestFullscreen().catch((err) => {
+          console.warn("Fullscreen request rejected:", err);
+        });
+      }
+    } catch (err) {
+      console.warn("Fullscreen request failed:", err);
+    }
+  };
 
   // Request webcam stream during setup phase
   const startCameraSetup = async () => {
@@ -469,7 +501,7 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
 
   // Network connection latency loop
   useEffect(() => {
-    if (!examStarted || !attempt) return;
+    if (!examStarted || !attempt || isExamPaused || isExamTerminated) return;
 
     const interval = setInterval(async () => {
       if (!navigator.onLine) {
@@ -497,7 +529,7 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
           if (nextStatus === "Slow" || nextStatus === "Poor") {
             setShowSlowNetworkAlert(true);
             try {
-              await fetch(`/api/assessments/attempts/${attempt.id}/violation`, {
+              const resProc = await fetch("/api/ai-proctoring/process-frame", {
                 method: "POST",
                 headers: {
                   "Content-Type": "application/json",
@@ -505,13 +537,17 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
                   "x-user-role": "user"
                 },
                 body: JSON.stringify({
-                  type: "slow-network",
-                  severity: "low",
-                  description: `Slow connection detected: latency ${diff} ms.`
+                  attemptId: attempt.id,
+                  networkDetails: { status: nextStatus, latency: diff }
                 })
               });
-              setWarningsCount(w => w + 1);
-              setIntegrityScore(s => Math.max(0, s - 2));
+              if (resProc.ok) {
+                const result = await resProc.json();
+                if (result.success) {
+                  setIntegrityScore(result.data.integrityScore);
+                  setWarningsCount(result.data.warningCount);
+                }
+              }
             } catch {}
           } else {
             setShowSlowNetworkAlert(false);
@@ -527,7 +563,7 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
     }, 4000);
 
     return () => clearInterval(interval);
-  }, [examStarted, attempt, networkStatus, examFinished]);
+  }, [examStarted, attempt, networkStatus, examFinished, isExamPaused, isExamTerminated]);
 
   // Online/Offline recovery sync
   useEffect(() => {
@@ -597,15 +633,16 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
 
   // Monitor visibility / tab switches
   useEffect(() => {
-    if (!examStarted || !attempt || examFinished) return;
+    if (!examStarted || !attempt || examFinished || isExamPaused || isExamTerminated) return;
 
     const handleVisibilityChange = async () => {
       if (document.hidden) {
         setTabSwitches((prev) => prev + 1);
         toast.warning("WARNING: Tab switch detected! This event has been logged to the proctoring dashboard.");
+        setShowTabSwitchAlert(true);
         
         try {
-          await fetch(`/api/assessments/attempts/${attempt.id}/violation`, {
+          const response = await fetch("/api/ai-proctoring/process-frame", {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -613,15 +650,23 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
               "x-user-role": "user"
             },
             body: JSON.stringify({
-              type: "tab-switch",
-              severity: "medium",
-              description: "Candidate switched browser tabs or minimized the assessment environment."
+              attemptId: attempt.id,
+              browserEvent: "tab-switch",
             })
           });
-          setWarningsCount(w => w + 1);
-          setIntegrityScore(s => Math.max(0, s - 10));
+
+          if (response.ok) {
+            const result = await response.json();
+            if (result.success) {
+              setIntegrityScore(result.data.integrityScore);
+              setWarningsCount(result.data.warningCount);
+              if (result.data.status === "PAUSED") {
+                setIsExamPaused(true);
+              }
+            }
+          }
         } catch (err) {
-          console.error("Failed to log violation:", err);
+          console.error("Failed to log visibility violation:", err);
         }
       }
     };
@@ -630,7 +675,7 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [examStarted, attempt, examFinished]);
+  }, [examStarted, attempt, examFinished, isExamPaused, isExamTerminated]);
 
   // Microphone audio background noise analyser
   useEffect(() => {
@@ -713,97 +758,224 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
     };
   }, [examStarted, cameraStream, attempt, assessment, examFinished]);
 
-  // Gaze, pose tracking, developer tools, face visibility and focus tracker simulation
+  // Real-time Webcam Frame Processing Loop
+  useEffect(() => {
+    if (!examStarted || !attempt || examFinished || isExamPaused || isExamTerminated) return;
+
+    // Call start-session endpoint once when the exam starts
+    fetch("/api/ai-proctoring/start-session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ attemptId: attempt.id }),
+    }).catch(err => console.error("Failed to start proctor session:", err));
+
+    const interval = setInterval(async () => {
+      if (!videoRef.current || isExamPaused || isExamTerminated) return;
+
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 320;
+        canvas.height = 240;
+        const ctx = canvas.getContext("2d");
+        if (ctx && videoRef.current) {
+          ctx.drawImage(videoRef.current, 0, 0, 320, 240);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.7);
+
+          const response = await fetch("/api/ai-proctoring/process-frame", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-user-id": user.id,
+              "x-user-role": "user"
+            },
+            body: JSON.stringify({
+              attemptId: attempt.id,
+              frame: dataUrl,
+            }),
+          });
+          
+          if (response.ok) {
+            const result = await response.json();
+            if (result.success && !examFinished && !isSubmitting) {
+              const resData = result.data;
+              setIntegrityScore(resData.integrityScore);
+              setWarningsCount(resData.warningCount);
+              
+              if (resData.status === "PAUSED") {
+                setIsExamPaused(true);
+              }
+
+              // Map backend violations to frontend blocking popups
+              if (resData.violations && resData.violations.length > 0) {
+                resData.violations.forEach((violation: any) => {
+                  if (violation.type === "no-face") {
+                    setShowFaceMissingAlert(true);
+                  } else if (violation.type === "gaze-away") {
+                    setShowLookAwayAlert(true);
+                  } else if (violation.type === "multiple-faces") {
+                    setShowMultipleFacesAlert(true);
+                  } else if (violation.type === "talking") {
+                    setShowTalkingAlert(true);
+                  } else if (violation.type === "sleeping") {
+                    setShowSleepingAlert(true);
+                  } else if (
+                    violation.type === "phone-detected" ||
+                    violation.type === "book-detected" ||
+                    violation.type === "tablet-detected" ||
+                    violation.type === "headphones-detected"
+                  ) {
+                    setShowForbiddenObjectAlert(violation.description);
+                  }
+                });
+              }
+            }
+          }
+        }
+      } catch (err) {
+        console.error("[Proctor Loop] Frame capture failed:", err);
+      }
+    }, 1500);
+
+    return () => clearInterval(interval);
+  }, [examStarted, attempt, examFinished, isExamPaused, isExamTerminated]);
+
+  // Socket.IO Listener for student proctor commands
   useEffect(() => {
     if (!examStarted || !attempt || examFinished) return;
 
-    const interval = setInterval(async () => {
-      const rand = Math.random();
-      
-      if (assessment?.gazeTracking && rand < 0.08) {
-        setFaceStatus("Looking Away");
-        setShowLookAwayAlert(true);
-        
-        try {
-          await fetch(`/api/assessments/attempts/${attempt.id}/violation`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-user-id": user.id,
-              "x-user-role": "user"
-            },
-            body: JSON.stringify({
-              type: "gaze-away",
-              severity: "medium",
-              description: "AI Gaze Tracker: Candidate attention is looking away from the examination monitor screen."
-            })
-          });
-          setWarningsCount(w => w + 1);
-          setIntegrityScore(s => Math.max(0, s - 8));
-        } catch {}
-      } else if (assessment?.webcamMonitoring && rand < 0.12) {
-        setFaceStatus("Face Missing");
-        toast.error("⚠ Face Not Detected. Please align your face inside the frame.");
-        setShowFaceMissingAlert(true);
-        
-        try {
-          await fetch(`/api/assessments/attempts/${attempt.id}/violation`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-user-id": user.id,
-              "x-user-role": "user"
-            },
-            body: JSON.stringify({
-              type: "face-missing",
-              severity: "high",
-              description: "Proctor analysis: Student's face is absent from the webcam stream view."
-            })
-          });
-          setWarningsCount(w => w + 1);
-          setIntegrityScore(s => Math.max(0, s - 25));
-        } catch {}
+    const socket = io("http://localhost:5050", {
+      auth: {
+        userId: user.id,
+        userRole: "user",
+      },
+    });
 
-        setTimeout(() => setFaceStatus("Detected"), 3000);
-      } else if (assessment?.behavioralAnalysis && rand < 0.15) {
-        setFaceStatus("Multiple Faces");
-        toast.error("⚠ Multiple Faces Detected! Make sure you are taking the assessment alone.");
-        
-        try {
-          await fetch(`/api/assessments/attempts/${attempt.id}/violation`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-user-id": user.id,
-              "x-user-role": "user"
-            },
-            body: JSON.stringify({
-              type: "multiple-faces",
-              severity: "high",
-              description: "Proctor warning: Secondary faces recognized in webcam background frame."
-            })
-          });
-          setWarningsCount(w => w + 1);
-          setIntegrityScore(s => Math.max(0, s - 40));
-        } catch {}
+    socket.on("connect", () => {
+      console.log("[Socket] Student proctor socket connected");
+      socket.emit("join-room", `student-proctoring-${attempt.id}`);
+    });
 
-        setTimeout(() => setFaceStatus("Detected"), 3500);
-      } else if (assessment?.behavioralAnalysis && rand < 0.20) {
-        const poses = ["Looking Left", "Looking Right", "Looking Up", "Looking Down", "Head Outside Frame"];
-        const chosenPose = poses[Math.floor(Math.random() * poses.length)];
-        setFaceStatus(chosenPose);
-        toast.warning(`⚠ Attention Warning: Head pose indicates you are ${chosenPose.toLowerCase()}.`);
-
-        setTimeout(() => setFaceStatus("Detected"), 3000);
+    socket.on("proctor-action", (data: { action: string; status: string; message: string }) => {
+      console.log("[Socket] Proctor action received:", data);
+      if (examFinished || isSubmitting) {
+        console.log("[Socket] Ignoring proctor action since exam is finished or submitting");
+        return;
       }
-    }, 15000);
+      if (data.action === "pause-exam") {
+        setIsExamPaused(true);
+        toast.error(`⚠ EXAM PAUSED: ${data.message || "Integrity violation threshold reached."}`);
+      } else if (data.action === "resume-exam") {
+        setIsExamPaused(false);
+        toast.success("Exam Resumed: You can continue taking the exam.");
+      } else if (data.action === "terminate-exam") {
+        setIsExamTerminated(true);
+        toast.error("Exam Terminated: Session has been closed by faculty.");
+      } else if (data.action === "warning") {
+        toast.warning(`⚠ PROCTOR ALERT: ${data.message}`);
+      }
+    });
 
-    return () => clearInterval(interval);
-  }, [examStarted, attempt, assessment, examFinished]);
+    return () => {
+      socket.disconnect();
+    };
+  }, [examStarted, attempt, examFinished]);
+
+  // Copy, paste, right click restrictions and fullscreen exit
+  useEffect(() => {
+    if (!examStarted || !attempt || examFinished || isExamPaused || isExamTerminated) return;
+
+    const handleCopy = async (e: Event) => {
+      e.preventDefault();
+      toast.warning("Copying content is disabled during this exam.");
+      try {
+        await fetch("/api/ai-proctoring/process-frame", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-user-id": user.id, "x-user-role": "user" },
+          body: JSON.stringify({ attemptId: attempt.id, browserEvent: "copy" }),
+        });
+      } catch {}
+    };
+
+    const handlePaste = async (e: Event) => {
+      e.preventDefault();
+      toast.warning("Pasting content is disabled during this exam.");
+      try {
+        await fetch("/api/ai-proctoring/process-frame", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-user-id": user.id, "x-user-role": "user" },
+          body: JSON.stringify({ attemptId: attempt.id, browserEvent: "paste" }),
+        });
+      } catch {}
+    };
+
+    const handleContextMenu = async (e: MouseEvent) => {
+      e.preventDefault();
+      toast.warning("Right click context menu is disabled.");
+      try {
+        await fetch("/api/ai-proctoring/process-frame", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-user-id": user.id, "x-user-role": "user" },
+          body: JSON.stringify({ attemptId: attempt.id, browserEvent: "right-click" }),
+        });
+      } catch {}
+    };
+
+    window.addEventListener("copy", handleCopy);
+    window.addEventListener("paste", handlePaste);
+    window.addEventListener("contextmenu", handleContextMenu);
+
+    return () => {
+      window.removeEventListener("copy", handleCopy);
+      window.removeEventListener("paste", handlePaste);
+      window.removeEventListener("contextmenu", handleContextMenu);
+    };
+  }, [examStarted, attempt, examFinished, isExamPaused, isExamTerminated]);
+
+  // Monitor fullscreen exit
+  useEffect(() => {
+    if (!examStarted || !attempt || examFinished || isExamPaused || isExamTerminated) return;
+
+    const handleFullscreenChange = async () => {
+      if (!document.fullscreenElement) {
+        toast.warning("WARNING: Fullscreen mode exited! This event has been logged.");
+        try {
+          const response = await fetch("/api/ai-proctoring/process-frame", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-user-id": user.id,
+              "x-user-role": "user"
+            },
+            body: JSON.stringify({
+              attemptId: attempt.id,
+              browserEvent: "fullscreen-exit",
+            })
+          });
+          if (response.ok) {
+            const result = await response.json();
+            if (result.success) {
+              setIntegrityScore(result.data.integrityScore);
+              setWarningsCount(result.data.warningCount);
+              if (result.data.status === "PAUSED") {
+                setIsExamPaused(true);
+              }
+            }
+          }
+        } catch (err) {
+          console.error("Failed to log fullscreen exit:", err);
+        }
+      }
+    };
+
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    };
+  }, [examStarted, attempt, examFinished, isExamPaused, isExamTerminated]);
 
   // Developer tools detection listener
   useEffect(() => {
-    if (!examStarted || !attempt || !assessment?.browserLockdown || examFinished) return;
+    if (!examStarted || !attempt || !assessment?.browserLockdown || examFinished || isExamPaused || isExamTerminated) return;
     
     const handleKeyDown = async (e: KeyboardEvent) => {
       if (
@@ -815,7 +987,7 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
         toast.error("WARNING: Developer Tools are restricted during examination!");
         
         try {
-          await fetch(`/api/assessments/attempts/${attempt.id}/violation`, {
+          const response = await fetch("/api/ai-proctoring/process-frame", {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -823,20 +995,28 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
               "x-user-role": "user"
             },
             body: JSON.stringify({
-              type: "developer-tools",
-              severity: "high",
-              description: "Student attempted to open browser Developer Tools."
+              attemptId: attempt.id,
+              browserEvent: "devtools",
             })
           });
-          setWarningsCount(w => w + 1);
-          setIntegrityScore(s => Math.max(0, s - 50));
+
+          if (response.ok) {
+            const result = await response.json();
+            if (result.success) {
+              setIntegrityScore(result.data.integrityScore);
+              setWarningsCount(result.data.warningCount);
+              if (result.data.status === "PAUSED") {
+                setIsExamPaused(true);
+              }
+            }
+          }
         } catch {}
       }
     };
     
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [examStarted, attempt, assessment, examFinished]);
+  }, [examStarted, attempt, assessment, examFinished, isExamPaused, isExamTerminated]);
 
   // Report progress changes to backend
   const updateProgressPercent = async (updatedAnswers: Record<string, string>) => {
@@ -928,6 +1108,13 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
       });
 
       if (res.ok) {
+        // Call end proctor session to compile final AI narrative report
+        await fetch("/api/ai-proctoring/end-session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ attemptId: attempt.id }),
+        }).catch(err => console.error("Failed to end proctor session:", err));
+
         // Stop webcam
         if (cameraStream) {
           cameraStream.getTracks().forEach((track) => track.stop());
@@ -965,6 +1152,48 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
 
   return (
     <div className="min-h-screen w-full bg-[#1a1917] text-[#fffcf7] flex flex-col font-sans select-none overflow-hidden relative">
+      {/* PAUSE OVERLAY */}
+      {isExamPaused && !examFinished && (
+        <div className="absolute inset-0 bg-black/90 z-[9999] flex flex-col items-center justify-center p-8 text-center backdrop-blur-md">
+          <div className="max-w-md bg-[#242220] border border-red-500/30 rounded-3xl p-8 space-y-6 shadow-2xl relative animate-pulse">
+            <div className="size-16 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center mx-auto">
+              <AlertTriangle className="size-8 text-red-500" />
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-2xl font-bold text-white">Assessment Suspended</h2>
+              <p className="text-sm text-zinc-400">
+                This examination has been temporarily paused by the AI Proctoring system or an administrator due to security violations.
+              </p>
+            </div>
+            <div className="text-xs text-zinc-500 border-t border-zinc-800/80 pt-4">
+              Please remain in front of the camera. The faculty supervisor has been notified and must manually resume the session.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TERMINATED OVERLAY */}
+      {isExamTerminated && !examFinished && (
+        <div className="absolute inset-0 bg-black/95 z-[9999] flex flex-col items-center justify-center p-8 text-center backdrop-blur-md">
+          <div className="max-w-md bg-[#242220] border border-red-650 rounded-3xl p-8 space-y-6 shadow-2xl relative">
+            <div className="size-16 rounded-full bg-red-600/10 border border-red-600/20 flex items-center justify-center mx-auto">
+              <AlertTriangle className="size-8 text-red-600" />
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-2xl font-bold text-white">Examination Terminated</h2>
+              <p className="text-sm text-zinc-400">
+                This examination session has been terminated by the faculty administrator due to severe policy violations.
+              </p>
+            </div>
+            <button
+              onClick={onClose}
+              className="bg-red-600 hover:bg-red-700 text-white text-xs font-bold px-6 py-2.5 rounded-xl transition cursor-pointer"
+            >
+              Exit to Dashboard
+            </button>
+          </div>
+        </div>
+      )}
       <style>{`
         @keyframes scan {
           0% { top: 0%; }
@@ -1056,6 +1285,7 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
                     onClick={() => {
                       setShowPhotoCapture(false);
                       setExamStarted(true);
+                      requestFullscreen();
                     }}
                     className="flex-1 bg-[#c5af8a] hover:bg-[#b09b77] disabled:opacity-40 disabled:hover:bg-[#c5af8a] text-zinc-950 py-3 rounded-xl text-xs font-bold transition cursor-pointer shadow-md"
                   >
@@ -1514,6 +1744,136 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
         </div>
       )}
 
+      {/* Tab Switch Warning Alert Popup */}
+      {showTabSwitchAlert && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="max-w-[420px] w-full bg-[#242220] border-2 border-amber-500/80 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+            <AlertTriangle className="size-16 text-amber-500 mx-auto animate-bounce" />
+            <h3 className="text-lg font-bold text-white">⚠ Tab Switch Detected</h3>
+            <p className="text-xs text-zinc-300 font-semibold">
+              You navigated away from the secure exam workspace. This action was logged.
+            </p>
+            <p className="text-xs text-zinc-450">
+              Switching tabs, minimizing, or opening other windows violates assessment policies.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setShowTabSwitchAlert(false);
+                toast.info("Resuming assessment focus...");
+              }}
+              className="bg-amber-600 hover:bg-amber-700 text-white font-extrabold px-5 py-2.5 rounded-xl text-xs transition cursor-pointer shadow-md"
+            >
+              Understand & Resume
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Multiple Faces Warning Alert Popup */}
+      {showMultipleFacesAlert && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="max-w-[420px] w-full bg-[#242220] border-2 border-red-500/80 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+            <Users className="size-16 text-red-500 mx-auto animate-bounce" />
+            <h3 className="text-lg font-bold text-white">⚠ Multiple Faces Detected</h3>
+            <p className="text-xs text-zinc-300 font-semibold">
+              More than one person was detected in your camera frame.
+            </p>
+            <p className="text-xs text-zinc-450">
+              Only the registered candidate is permitted to be present during the examination.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setShowMultipleFacesAlert(false);
+                toast.info("Resuming assessment focus...");
+              }}
+              className="bg-red-600 hover:bg-red-700 text-white font-extrabold px-5 py-2.5 rounded-xl text-xs transition cursor-pointer shadow-md"
+            >
+              Resume Focus
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Talking Warning Alert Popup */}
+      {showTalkingAlert && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="max-w-[420px] w-full bg-[#242220] border-2 border-amber-500/80 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+            <MessageSquare className="size-16 text-amber-500 mx-auto animate-bounce" />
+            <h3 className="text-lg font-bold text-white">⚠ Speaking or Lip Movement Detected</h3>
+            <p className="text-xs text-zinc-300 font-semibold">
+              Speaking, whispering, or persistent lip movements are prohibited.
+            </p>
+            <p className="text-xs text-zinc-450">
+              Ensure you remain silent throughout the duration of the exam.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setShowTalkingAlert(false);
+                toast.info("Resuming assessment focus...");
+              }}
+              className="bg-amber-600 hover:bg-amber-700 text-white font-extrabold px-5 py-2.5 rounded-xl text-xs transition cursor-pointer shadow-md"
+            >
+              Resume Focus
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Sleeping Warning Alert Popup */}
+      {showSleepingAlert && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="max-w-[420px] w-full bg-[#242220] border-2 border-red-500/80 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+            <EyeOff className="size-16 text-red-500 mx-auto animate-pulse" />
+            <h3 className="text-lg font-bold text-white">⚠ Eyes Not Open</h3>
+            <p className="text-xs text-zinc-300 font-semibold">
+              Your eyes are closed or not visible. Sleeping or covering your eyes is prohibited.
+            </p>
+            <p className="text-xs text-zinc-450">
+              Ensure your face remains fully visible and active.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setShowSleepingAlert(false);
+                toast.info("Resuming assessment focus...");
+              }}
+              className="bg-red-650 hover:bg-red-700 text-white font-extrabold px-5 py-2.5 rounded-xl text-xs transition cursor-pointer shadow-md"
+            >
+              Resume Focus
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Forbidden Object Warning Alert Popup */}
+      {showForbiddenObjectAlert && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="max-w-[420px] w-full bg-[#242220] border-2 border-red-500/80 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+            <Smartphone className="size-16 text-red-500 mx-auto animate-bounce" />
+            <h3 className="text-lg font-bold text-white">⚠ Forbidden Item Detected</h3>
+            <p className="text-xs text-zinc-300 font-semibold">
+              {showForbiddenObjectAlert}
+            </p>
+            <p className="text-xs text-zinc-450">
+              Mobile phones, headphones, notebooks, secondary screens, or other unauthorized items are strictly banned.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setShowForbiddenObjectAlert(null);
+                toast.info("Resuming assessment focus...");
+              }}
+              className="bg-red-650 hover:bg-red-700 text-white font-extrabold px-5 py-2.5 rounded-xl text-xs transition cursor-pointer shadow-md"
+            >
+              Understand & Resume
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Slow Network Overlay Banner */}
       {showSlowNetworkAlert && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-amber-600 text-white font-bold px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 max-w-md w-fit border border-amber-500 animate-in slide-in-from-top duration-300">
@@ -1554,9 +1914,20 @@ export default function StudentExamView({ assessmentId, user, onClose }: Student
             <p className="text-[11.5px] text-zinc-550 font-mono">Previous progress and answers have been successfully restored.</p>
             <button
               type="button"
-              onClick={() => {
-                setShowResumeModal(false);
-                setExamStarted(true);
+              onClick={async () => {
+                try {
+                  const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                  setCameraStream(stream);
+                  setSystemChecked(true);
+                  if (videoRef.current) {
+                    videoRef.current.srcObject = stream;
+                  }
+                  setShowResumeModal(false);
+                  setExamStarted(true);
+                  requestFullscreen();
+                } catch (err) {
+                  toast.error("Webcam access is REQUIRED to resume this assessment.");
+                }
               }}
               className="w-full bg-[#c5af8a] hover:bg-[#b09b77] text-zinc-950 font-extrabold py-3 rounded-xl text-xs transition cursor-pointer shadow-md"
             >

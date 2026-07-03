@@ -1,12 +1,12 @@
 import { type IRouter, Router } from "express";
 import {
-  getTickets,
-  createTicket,
-  postMessage,
-  updateTicketStatus,
-  getSupportAnalytics,
-  sendSupportRegisterOtp,
-  verifySupportRegisterOtp
+	createTicket,
+	getSupportAnalytics,
+	getTickets,
+	postMessage,
+	sendSupportRegisterOtp,
+	updateTicketStatus,
+	verifySupportRegisterOtp,
 } from "../controllers/support-controller";
 
 const router: IRouter = Router();

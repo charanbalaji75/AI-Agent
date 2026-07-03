@@ -222,6 +222,10 @@ model AssessmentAttempt {
   backgroundNoise        String    @default("Quiet") // "Quiet" | "Noise Detected"
   isOnline               Boolean   @default(true)
   violations         ViolationAlert[]
+  proctoringStatus   String    @default("NORMAL")
+  warningCount       Int       @default(0)
+  proctoringSummary  String?
+  proctoringTimeline ProctoringTimelineEvent[]
 
   @@map("assessment_attempts")
 }
@@ -408,6 +412,17 @@ model EvaluationJob {
   updatedAt   DateTime @updatedAt
 
   @@map("evaluation_jobs")
+}
+
+model ProctoringTimelineEvent {
+  id          String   @id @default(cuid())
+  attemptId   String
+  attempt     AssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  event       String   // e.g. "Exam Started", "Looking Away", "Warning 1", "Phone Detected"
+  timestamp   DateTime @default(now())
+  details     String?
+
+  @@map("proctoring_timeline_events")
 }
 
 

@@ -1,10 +1,10 @@
 import { type IRouter, Router } from "express";
 import {
-  getNotifications,
-  createNotification,
-  markAllRead,
-  markRead,
-  deleteNotification
+	createNotification,
+	deleteNotification,
+	getNotifications,
+	markAllRead,
+	markRead,
 } from "../controllers/notification-controller";
 
 const router: IRouter = Router();

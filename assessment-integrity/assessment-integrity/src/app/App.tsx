@@ -487,13 +487,15 @@ export default function App() {
           setSession(null);
         }
       } else {
-        setUser(null);
-        setSession(null);
+        // Only clear user session on explicit 401/403 authorization failures
+        if (res.status === 401 || res.status === 403) {
+          setUser(null);
+          setSession(null);
+        }
       }
     } catch (err) {
-      devLog("Failed to check active session:", err);
-      setUser(null);
-      setSession(null);
+      devLog("Failed to check active session (network error):", err);
+      // Keep existing session in memory to be resilient during temporary restarts
     } finally {
       setIsSessionChecking(false);
     }

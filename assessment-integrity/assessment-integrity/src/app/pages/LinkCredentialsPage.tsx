@@ -140,8 +140,12 @@ export default function LinkCredentialsPage({ email, onBack, onNext, initialRole
         toast.error("Please specify your Section.");
         return;
       }
-      formattedSection = section.trim().toUpperCase();
+      let rawSection = section.trim().toUpperCase();
       const prefix = getDeptPrefix(department);
+      if (rawSection.length === 1 && rawSection >= "A" && rawSection <= "Z") {
+        rawSection = `${prefix}-${rawSection}`;
+      }
+      formattedSection = rawSection;
       const regex = new RegExp(`^${prefix}-[A-Z]$`);
       if (!regex.test(formattedSection)) {
         toast.error(`Invalid section format. Section must match format: ${prefix}-A, ${prefix}-B, etc.`);
@@ -152,8 +156,15 @@ export default function LinkCredentialsPage({ email, onBack, onNext, initialRole
         toast.error("Please specify the sections you handle (e.g. CSE-A, CSE-B).");
         return;
       }
-      formattedSection = section.split(",").map((s) => s.trim().toUpperCase()).join(", ");
       const prefix = getDeptPrefix(department);
+      const parts = section.split(",").map((s) => s.trim().toUpperCase());
+      const formattedParts = parts.map((part) => {
+        if (part.length === 1 && part >= "A" && part <= "Z") {
+          return `${prefix}-${part}`;
+        }
+        return part;
+      });
+      formattedSection = formattedParts.join(", ");
       const singleSectionRegex = new RegExp(`^${prefix}-[A-Z]$`);
       const sectionsArray = formattedSection.split(",").map(s => s.trim());
       for (const sec of sectionsArray) {

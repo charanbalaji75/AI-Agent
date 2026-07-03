@@ -38,9 +38,13 @@ export async function loginWithEmailPassword(
 	});
 
 	if (existingUser) {
-		const isLocked = existingUser.status === "locked" || (existingUser.lockedUntil && new Date(existingUser.lockedUntil).getTime() > Date.now());
+		const isLocked =
+			existingUser.status === "locked" ||
+			(existingUser.lockedUntil && new Date(existingUser.lockedUntil).getTime() > Date.now());
 		if (isLocked) {
-			const lockedTime = existingUser.lockedUntil ? new Date(existingUser.lockedUntil).getTime() : 0;
+			const lockedTime = existingUser.lockedUntil
+				? new Date(existingUser.lockedUntil).getTime()
+				: 0;
 			const minsLeft = lockedTime > Date.now() ? Math.ceil((lockedTime - Date.now()) / 60000) : 0;
 			if (minsLeft > 0) {
 				throw new AppError(
@@ -48,10 +52,7 @@ export async function loginWithEmailPassword(
 					403,
 				);
 			} else {
-				throw new AppError(
-					"Account is locked. Please contact administrator for assistance.",
-					403,
-				);
+				throw new AppError("Account is locked. Please contact administrator for assistance.", 403);
 			}
 		}
 	}
@@ -144,7 +145,9 @@ export async function loginWithEmailPassword(
 			});
 
 			if (shouldLock) {
-				console.log(`[Security Alert] Sending account lockout notification email to ${payload.email}`);
+				console.log(
+					`[Security Alert] Sending account lockout notification email to ${payload.email}`,
+				);
 				throw new AppError(
 					"Account has been temporarily locked for 15 minutes due to 5 consecutive failed login attempts. An email notification has been sent.",
 					403,

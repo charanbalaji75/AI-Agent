@@ -154,24 +154,119 @@ export default function FacultyPortalView({ user, session, handleLogout }: Facul
 
   // Listen for real-time WebSocket proctor updates
   useEffect(() => {
-    const socket = io();
+    if (!proctorId) return;
 
-    socket.on("attempt-update", (updatedAttempt: any) => {
+    const socket = io("http://localhost:5050", {
+      auth: {
+        userId: user.id,
+        userRole: "faculty",
+      },
+    });
+
+    socket.on("connect", () => {
+      console.log("[Socket] Faculty connected and joining room:", `assessment-proctoring-${proctorId}`);
+      socket.emit("join-room", `assessment-proctoring-${proctorId}`);
+    });
+
+    socket.on("proctor-telemetry", (data: any) => {
+      console.log("[Socket] Proctor telemetry received:", data);
       setProctorAttempts((prev) => {
-        const idx = prev.findIndex((att) => att.id === updatedAttempt.id);
+        const idx = prev.findIndex((att) => att.id === data.attemptId);
         if (idx !== -1) {
           const next = [...prev];
-          next[idx] = { ...next[idx], ...updatedAttempt };
+          next[idx] = {
+            ...next[idx],
+            integrityScore: data.integrityScore,
+            warningCount: data.warningCount,
+            proctoringStatus: data.proctoringStatus,
+            faceStatus: data.faceStatus || next[idx].faceStatus,
+          };
           return next;
         }
         return prev;
       });
     });
 
+    socket.on("student-online", (data: any) => {
+      setProctorAttempts((prev) => {
+        return prev.map((att) => {
+          if (att.id === data.attemptId) {
+            return { ...att, isOnline: true };
+          }
+          return att;
+        });
+      });
+    });
+
+    socket.on("student-offline", (data: any) => {
+      setProctorAttempts((prev) => {
+        return prev.map((att) => {
+          if (att.id === data.attemptId) {
+            return { ...att, isOnline: false, proctoringStatus: data.status || att.proctoringStatus };
+          }
+          return att;
+        });
+      });
+    });
+
     return () => {
       socket.disconnect();
     };
-  }, []);
+  }, [proctorId, user.id]);
+
+  const handleResumeExam = async (attemptId: string) => {
+    try {
+      const res = await fetch("/api/ai-proctoring/faculty/resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ attemptId }),
+      });
+      if (res.ok) {
+        toast.success("Exam resumed successfully.");
+        setProctorAttempts(prev => prev.map(att => att.id === attemptId ? { ...att, proctoringStatus: "NORMAL" } : att));
+      } else {
+        toast.error("Failed to resume exam.");
+      }
+    } catch {
+      toast.error("Network error resuming exam.");
+    }
+  };
+
+  const handlePauseExam = async (attemptId: string) => {
+    try {
+      const res = await fetch("/api/ai-proctoring/faculty/pause", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ attemptId }),
+      });
+      if (res.ok) {
+        toast.success("Exam suspended successfully.");
+        setProctorAttempts(prev => prev.map(att => att.id === attemptId ? { ...att, proctoringStatus: "PAUSED" } : att));
+      } else {
+        toast.error("Failed to suspend exam.");
+      }
+    } catch {
+      toast.error("Network error suspending exam.");
+    }
+  };
+
+  const handleTerminateExam = async (attemptId: string) => {
+    try {
+      const res = await fetch("/api/ai-proctoring/faculty/terminate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ attemptId }),
+      });
+      if (res.ok) {
+        toast.success("Exam terminated successfully.");
+        setProctorAttempts(prev => prev.map(att => att.id === attemptId ? { ...att, proctoringStatus: "TERMINATED", status: "submitted" } : att));
+      } else {
+        toast.error("Failed to terminate exam.");
+      }
+    } catch {
+      toast.error("Network error terminating exam.");
+    }
+  };
 
   // Fetch attempts for evaluation
   useEffect(() => {
@@ -1173,15 +1268,28 @@ export default function FacultyPortalView({ user, session, handleLogout }: Facul
                             <span className="text-[10px] text-[#8e8a80] font-mono">{att.id.slice(-8).toUpperCase()}</span>
                           </div>
                           
-                          {/* Integrity status pill */}
-                          <div className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                            isHighRisk 
-                              ? "text-red-600 bg-red-50 border-red-100" 
-                              : isMedRisk 
-                              ? "text-amber-600 bg-amber-50 border-amber-100" 
-                              : "text-emerald-600 bg-emerald-50 border-emerald-100"
-                          }`}>
-                            Integrity: {att.integrityScore}%
+                          {/* Integrity status pill & status */}
+                          <div className="flex flex-col items-end gap-1">
+                            <div className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                              isHighRisk 
+                                ? "text-red-600 bg-red-50 border-red-100" 
+                                : isMedRisk 
+                                ? "text-amber-600 bg-amber-50 border-amber-100" 
+                                : "text-emerald-600 bg-emerald-50 border-emerald-100"
+                            }`}>
+                              Integrity: {att.integrityScore}%
+                            </div>
+                            <span className={`text-[9px] font-extrabold px-1 rounded uppercase ${
+                              att.proctoringStatus === "PAUSED" 
+                                ? "bg-red-105 text-red-700" 
+                                : att.proctoringStatus === "TERMINATED" 
+                                ? "bg-zinc-800 text-zinc-300"
+                                : att.proctoringStatus === "WARNING" 
+                                ? "bg-amber-105 text-amber-700"
+                                : "bg-emerald-105 text-emerald-700"
+                            }`}>
+                              {att.proctoringStatus || "NORMAL"}
+                            </span>
                           </div>
                         </div>
 
@@ -1299,20 +1407,43 @@ export default function FacultyPortalView({ user, session, handleLogout }: Facul
 
                         {/* Action buttons */}
                         <div className="p-3 bg-white flex justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => toast.success(`Warning dispatched to ${att.studentName}`)}
-                            className="bg-amber-50 hover:bg-amber-100 text-amber-700 text-[10px] font-extrabold px-3 py-1.5 rounded-lg border border-amber-200 transition cursor-pointer"
-                          >
-                            Send Warning
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => toast.error(`${att.studentName} has been temporarily suspended.`)}
-                            className="bg-red-50 hover:bg-red-100 text-red-700 text-[10px] font-extrabold px-3 py-1.5 rounded-lg border border-red-200 transition cursor-pointer"
-                          >
-                            Suspend Exam
-                          </button>
+                          {att.status === "submitted" || att.proctoringStatus === "TERMINATED" ? (
+                            <span className="text-[10px] font-extrabold text-zinc-400 py-1.5 px-3">Session Closed</span>
+                          ) : att.proctoringStatus === "PAUSED" ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleResumeExam(att.id)}
+                                className="bg-emerald-5 hover:bg-emerald-10 text-emerald-700 text-[10px] font-extrabold px-3 py-1.5 rounded-lg border border-emerald-200 transition cursor-pointer"
+                              >
+                                Resume Exam
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleTerminateExam(att.id)}
+                                className="bg-red-5 hover:bg-red-10 text-red-700 text-[10px] font-extrabold px-3 py-1.5 rounded-lg border border-red-200 transition cursor-pointer"
+                              >
+                                Terminate Exam
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handlePauseExam(att.id)}
+                                className="bg-amber-5 hover:bg-amber-10 text-amber-700 text-[10px] font-extrabold px-3 py-1.5 rounded-lg border border-amber-200 transition cursor-pointer"
+                              >
+                                Suspend Exam
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleTerminateExam(att.id)}
+                                className="bg-red-5 hover:bg-red-10 text-red-700 text-[10px] font-extrabold px-3 py-1.5 rounded-lg border border-red-200 transition cursor-pointer"
+                              >
+                                Terminate Exam
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
                     );

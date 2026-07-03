@@ -1,32 +1,35 @@
-import type { Request, Response } from 'express';
-import { HTTP_STATUS } from '../../../constants/http-status';
-import { AppError } from '../../../utils/app-error';
-import { sendSuccess } from '../../../utils/response';
-import { verifyFace } from '../services/proctoring-service';
-import { z } from 'zod';
+import type { Request, Response } from "express";
+import { z } from "zod";
+import { HTTP_STATUS } from "../../../constants/http-status";
+import { AppError } from "../../../utils/app-error";
+import { sendSuccess } from "../../../utils/response";
+import { verifyFace } from "../services/proctoring-service";
 
 const faceCheckSchema = z.object({
-  selfie: z.string().min(1, 'Selfie base64 image is required.'),
-  idPhoto: z.string().optional()
+	selfie: z.string().min(1, "Selfie base64 image is required."),
+	idPhoto: z.string().optional(),
 });
 
 export async function faceCheck(req: Request, res: Response): Promise<void> {
-  const parsed = faceCheckSchema.safeParse(req.body);
-  
-  if (!parsed.success) {
-    throw new AppError(
-      parsed.error.issues[0]?.message ?? 'Validation failed',
-      HTTP_STATUS.BAD_REQUEST
-    );
-  }
+	const parsed = faceCheckSchema.safeParse(req.body);
 
-  const { selfie, idPhoto } = parsed.data;
-  const userId = req.headers['x-user-id'] as string;
+	if (!parsed.success) {
+		throw new AppError(
+			parsed.error.issues[0]?.message ?? "Validation failed",
+			HTTP_STATUS.BAD_REQUEST,
+		);
+	}
 
-  try {
-    const result = await verifyFace(selfie, idPhoto, userId);
-    sendSuccess(res, result, 'Face check completed successfully.', HTTP_STATUS.OK);
-  } catch (err: any) {
-    throw new AppError(err.message || 'Face detection engine error.', HTTP_STATUS.INTERNAL_SERVER_ERROR);
-  }
+	const { selfie, idPhoto } = parsed.data;
+	const userId = req.headers["x-user-id"] as string;
+
+	try {
+		const result = await verifyFace(selfie, idPhoto, userId);
+		sendSuccess(res, result, "Face check completed successfully.", HTTP_STATUS.OK);
+	} catch (err: any) {
+		throw new AppError(
+			err.message || "Face detection engine error.",
+			HTTP_STATUS.INTERNAL_SERVER_ERROR,
+		);
+	}
 }

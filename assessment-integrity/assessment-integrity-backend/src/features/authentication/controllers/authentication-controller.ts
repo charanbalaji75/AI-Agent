@@ -204,13 +204,24 @@ export async function logoutUser(req: Request, res: Response): Promise<void> {
  * Body: { email, institutionName, department, academicId }
  */
 export async function linkCredentials(req: Request, res: Response): Promise<void> {
-	const { email, institutionName, department, academicId, role, name, semester, branch, section } = req.body;
+	const { email, institutionName, department, academicId, role, name, semester, branch, section } =
+		req.body;
 
 	if (!email || !institutionName || !department || !academicId) {
 		throw new AppError("All fields are required.", HTTP_STATUS.BAD_REQUEST);
 	}
 
-	await updateUserCredentials(email, institutionName, department, academicId, role, name, semester, branch, section);
+	await updateUserCredentials(
+		email,
+		institutionName,
+		department,
+		academicId,
+		role,
+		name,
+		semester,
+		branch,
+		section,
+	);
 
 	sendSuccess(res, null, "Academic credentials linked successfully", HTTP_STATUS.OK);
 }

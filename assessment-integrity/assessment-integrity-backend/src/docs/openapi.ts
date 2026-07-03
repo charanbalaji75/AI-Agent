@@ -71,7 +71,8 @@ export const openApiDocument: OpenApiDocument = {
 			post: {
 				tags: ["Plagiarism"],
 				summary: "Analyze document plagiarism",
-				description: "Extracts text from an uploaded document (TXT, PDF, DOCX, PNG, JPG) and computes semantic similarity metrics against historical submissions.",
+				description:
+					"Extracts text from an uploaded document (TXT, PDF, DOCX, PNG, JPG) and computes semantic similarity metrics against historical submissions.",
 				operationId: "analyzeDocument",
 				parameters: [
 					{
@@ -212,7 +213,7 @@ export const openApiDocument: OpenApiDocument = {
 					"matchedChunks",
 					"aiExplanation",
 					"manualReview",
-					"generatedAt"
+					"generatedAt",
 				],
 				properties: {
 					success: {

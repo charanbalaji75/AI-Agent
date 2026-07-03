@@ -1,49 +1,49 @@
 import { type IRouter, Router } from "express";
 import { HTTP_STATUS } from "@/constants/http-status";
-import { auth } from "@/providers/auth";
 import { prisma } from "@/database";
+import { auth } from "@/providers/auth";
 import { AppError } from "@/utils/app-error";
 import {
+	createFacultyHandler,
+	createStudentHandler,
 	deleteUserHandler,
-	getUserLogsHandler,
-	getUsersHandler,
-	suspendUserHandler,
-	tempSuspendUserHandler,
-	unsuspendUserHandler,
-	updateUserRoleHandler,
-	getSettingsHandler,
-	updateSettingsHandler,
-	getSystemHealthHandler,
+	editUserHandler,
+	forceLogoutUserHandler,
+	forcePasswordResetHandler,
+	getAdminAuditLogsHandler,
 	getAgentStatusHandler,
 	getAssessmentsComplianceHandler,
-	getAdminAuditLogsHandler,
-	triggerSelfHealHandler,
-	resetUserPasswordHandler,
-	forceLogoutUserHandler,
-	unlockUserHandler,
 	getDashboardStatsHandler,
 	getLiveSessionsHandler,
+	getSettingsHandler,
 	getSocAlertsHandler,
-	createStudentHandler,
-	createFacultyHandler,
-	editUserHandler,
+	getSystemHealthHandler,
+	getUserLogsHandler,
+	getUsersHandler,
 	lockUserHandler,
-	toggleTwoFactorHandler,
-	verifyEmailHandler,
-	forcePasswordResetHandler,
-	simulateSecurityEventHandler,
 	resetAllStudentRisksHandler,
+	resetUserPasswordHandler,
+	simulateSecurityEventHandler,
+	suspendUserHandler,
+	tempSuspendUserHandler,
+	toggleTwoFactorHandler,
+	triggerSelfHealHandler,
+	unlockUserHandler,
+	unsuspendUserHandler,
+	updateSettingsHandler,
+	updateUserRoleHandler,
+	verifyEmailHandler,
 } from "../controllers/admin-controller";
 
 const router: IRouter = Router();
 
 async function adminMiddleware(req: any, res: any, next: any) {
-	let userId = req.headers["x-user-id"];
+	const userId = req.headers["x-user-id"];
 	let user = null;
 
 	if (userId) {
 		user = await prisma.user.findUnique({
-			where: { id: userId }
+			where: { id: userId },
 		});
 		if (user && (user.role === "admin" || user.role === "support")) {
 			req.user = user;
@@ -57,7 +57,7 @@ async function adminMiddleware(req: any, res: any, next: any) {
 
 	if (sessionData && sessionData.user) {
 		user = await prisma.user.findUnique({
-			where: { id: sessionData.user.id }
+			where: { id: sessionData.user.id },
 		});
 		if (user && (user.role === "admin" || user.role === "support")) {
 			req.user = user;

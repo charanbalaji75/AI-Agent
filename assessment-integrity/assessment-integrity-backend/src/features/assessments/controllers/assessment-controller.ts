@@ -1,11 +1,11 @@
 import type { Request, Response } from "express";
-import { prisma } from "@/database";
 import { HTTP_STATUS } from "@/constants/http-status";
+import { prisma } from "@/database";
 import { AppError } from "@/utils/app-error";
 import { sendSuccess } from "@/utils/response";
-import { getEmbedding } from "../services/vector-service";
-import { orchestrateEvaluation } from "../services/evaluation-engine";
 import { getIO } from "../../../providers/socket";
+import { orchestrateEvaluation } from "../services/evaluation-engine";
+import { getEmbedding } from "../services/vector-service";
 
 /**
  * Express v5 parameter helpers to avoid string/string[] type mismatch
@@ -58,7 +58,7 @@ export async function getAssessments(req: Request, res: Response): Promise<void>
 	const role = clientRole || user.role;
 
 	if (role === "faculty" || role === "admin") {
-		const assessments = await prisma.assessment.findMany({
+		const assessments = (await prisma.assessment.findMany({
 			where: { facultyId: user.id },
 			include: {
 				_count: {
@@ -66,29 +66,30 @@ export async function getAssessments(req: Request, res: Response): Promise<void>
 				},
 			},
 			orderBy: { createdAt: "desc" },
-		}) as any[];
+		})) as any[];
 		sendSuccess(res, assessments, "Assessments retrieved successfully", HTTP_STATUS.OK);
 	} else {
 		// Student: assessments matching student's institution, defaulting to SRM University AP
 		const institution = user.institutionName || "SRM University AP";
 
 		// Find assessments in same institution
-		const assessments = await prisma.assessment.findMany({
+		const assessments = (await prisma.assessment.findMany({
 			where: {
 				institutionName: institution,
 			},
 			include: {
 				attempts: {
-					where: user.role === "admin" || user.email === "neelampallicharanbalaji14@gmail.com"
-						? undefined
-						: { studentId: user.id },
+					where:
+						user.role === "admin" || user.email === "neelampallicharanbalaji14@gmail.com"
+							? undefined
+							: { studentId: user.id },
 				},
 				_count: {
 					select: { questions: true },
 				},
 			},
 			orderBy: { createdAt: "desc" },
-		}) as any[];
+		})) as any[];
 
 		// Map to indicate if student has already completed or started it
 		const formatted = assessments.map((a) => {
@@ -130,12 +131,12 @@ export async function getAssessmentById(req: Request, res: Response): Promise<vo
 		throw new AppError("User not found", HTTP_STATUS.NOT_FOUND);
 	}
 
-	const assessment = await prisma.assessment.findUnique({
+	const assessment = (await prisma.assessment.findUnique({
 		where: { id },
 		include: {
 			questions: true,
 		},
-	}) as any;
+	})) as any;
 
 	if (!assessment) {
 		throw new AppError("Assessment not found", HTTP_STATUS.NOT_FOUND);
@@ -309,27 +310,50 @@ export async function editAssessment(req: Request, res: Response): Promise<void>
 			title: title ?? assessment.title,
 			description: description ?? assessment.description,
 			duration: duration ? Number(duration) : assessment.duration,
-			availabilityStart: availabilityStart ? new Date(availabilityStart) : assessment.availabilityStart,
+			availabilityStart: availabilityStart
+				? new Date(availabilityStart)
+				: assessment.availabilityStart,
 			availabilityEnd: availabilityEnd ? new Date(availabilityEnd) : assessment.availabilityEnd,
 			attemptLimit: attemptLimit ? Number(attemptLimit) : assessment.attemptLimit,
 			gradingScheme: gradingScheme ?? assessment.gradingScheme,
-			webcamMonitoring: webcamMonitoring !== undefined ? !!webcamMonitoring : assessment.webcamMonitoring,
-			microphoneAnalysis: microphoneAnalysis !== undefined ? !!microphoneAnalysis : assessment.microphoneAnalysis,
-			browserLockdown: browserLockdown !== undefined ? !!browserLockdown : assessment.browserLockdown,
-			faceVerification: faceVerification !== undefined ? !!faceVerification : assessment.faceVerification,
+			webcamMonitoring:
+				webcamMonitoring !== undefined ? !!webcamMonitoring : assessment.webcamMonitoring,
+			microphoneAnalysis:
+				microphoneAnalysis !== undefined ? !!microphoneAnalysis : assessment.microphoneAnalysis,
+			browserLockdown:
+				browserLockdown !== undefined ? !!browserLockdown : assessment.browserLockdown,
+			faceVerification:
+				faceVerification !== undefined ? !!faceVerification : assessment.faceVerification,
 			gazeTracking: gazeTracking !== undefined ? !!gazeTracking : assessment.gazeTracking,
-			tabSwitchDetection: tabSwitchDetection !== undefined ? !!tabSwitchDetection : assessment.tabSwitchDetection,
-			behavioralAnalysis: behavioralAnalysis !== undefined ? !!behavioralAnalysis : assessment.behavioralAnalysis,
+			tabSwitchDetection:
+				tabSwitchDetection !== undefined ? !!tabSwitchDetection : assessment.tabSwitchDetection,
+			behavioralAnalysis:
+				behavioralAnalysis !== undefined ? !!behavioralAnalysis : assessment.behavioralAnalysis,
 			allowResume: allowResume !== undefined ? !!allowResume : assessment.allowResume,
-			maxResumeCount: maxResumeCount !== undefined ? Number(maxResumeCount) : assessment.maxResumeCount,
-			resumeTimeWindow: resumeTimeWindow !== undefined ? Number(resumeTimeWindow) : assessment.resumeTimeWindow,
-			resumeAfterDisconnect: resumeAfterDisconnect !== undefined ? !!resumeAfterDisconnect : assessment.resumeAfterDisconnect,
-			resumeAfterCrash: resumeAfterCrash !== undefined ? !!resumeAfterCrash : assessment.resumeAfterCrash,
-			resumeAfterLogout: resumeAfterLogout !== undefined ? !!resumeAfterLogout : assessment.resumeAfterLogout,
+			maxResumeCount:
+				maxResumeCount !== undefined ? Number(maxResumeCount) : assessment.maxResumeCount,
+			resumeTimeWindow:
+				resumeTimeWindow !== undefined ? Number(resumeTimeWindow) : assessment.resumeTimeWindow,
+			resumeAfterDisconnect:
+				resumeAfterDisconnect !== undefined
+					? !!resumeAfterDisconnect
+					: assessment.resumeAfterDisconnect,
+			resumeAfterCrash:
+				resumeAfterCrash !== undefined ? !!resumeAfterCrash : assessment.resumeAfterCrash,
+			resumeAfterLogout:
+				resumeAfterLogout !== undefined ? !!resumeAfterLogout : assessment.resumeAfterLogout,
 			retakeAllowed: retakeAllowed !== undefined ? !!retakeAllowed : assessment.retakeAllowed,
-			retakeDate: retakeDate !== undefined ? (retakeDate ? new Date(retakeDate) : null) : assessment.retakeDate,
+			retakeDate:
+				retakeDate !== undefined
+					? retakeDate
+						? new Date(retakeDate)
+						: null
+					: assessment.retakeDate,
 			attemptLock: attemptLock !== undefined ? !!attemptLock : assessment.attemptLock,
-			lateSubmissionAllowed: lateSubmissionAllowed !== undefined ? !!lateSubmissionAllowed : assessment.lateSubmissionAllowed,
+			lateSubmissionAllowed:
+				lateSubmissionAllowed !== undefined
+					? !!lateSubmissionAllowed
+					: assessment.lateSubmissionAllowed,
 		},
 	});
 
@@ -398,10 +422,10 @@ export async function startAttempt(req: Request, res: Response): Promise<void> {
 		throw new AppError("Student record not found", HTTP_STATUS.NOT_FOUND);
 	}
 
-	const assessment = await prisma.assessment.findUnique({
+	const assessment = (await prisma.assessment.findUnique({
 		where: { id },
 		include: { questions: true },
-	}) as any;
+	})) as any;
 
 	if (!assessment) {
 		throw new AppError("Assessment not found", HTTP_STATUS.NOT_FOUND);
@@ -409,13 +433,19 @@ export async function startAttempt(req: Request, res: Response): Promise<void> {
 
 	// Check Attempt Lock
 	if (assessment.attemptLock) {
-		throw new AppError("This assessment is currently locked by the instructor.", HTTP_STATUS.BAD_REQUEST);
+		throw new AppError(
+			"This assessment is currently locked by the instructor.",
+			HTTP_STATUS.BAD_REQUEST,
+		);
 	}
 
 	// Check Lateness
 	if (assessment.availabilityEnd && new Date() > new Date(assessment.availabilityEnd)) {
 		if (!assessment.lateSubmissionAllowed) {
-			throw new AppError("This assessment has ended and late submissions are not allowed.", HTTP_STATUS.BAD_REQUEST);
+			throw new AppError(
+				"This assessment has ended and late submissions are not allowed.",
+				HTTP_STATUS.BAD_REQUEST,
+			);
 		}
 	}
 
@@ -426,7 +456,7 @@ export async function startAttempt(req: Request, res: Response): Promise<void> {
 			studentId: student.id,
 		},
 		include: {
-			answers: true
+			answers: true,
 		},
 		orderBy: { createdAt: "desc" },
 	});
@@ -440,22 +470,37 @@ export async function startAttempt(req: Request, res: Response): Promise<void> {
 			}
 
 			if (latest.resumeCount >= assessment.maxResumeCount) {
-				throw new AppError("Maximum resume count exceeded for this assessment.", HTTP_STATUS.BAD_REQUEST);
+				throw new AppError(
+					"Maximum resume count exceeded for this assessment.",
+					HTTP_STATUS.BAD_REQUEST,
+				);
 			}
 
 			const minutesAway = (Date.now() - new Date(latest.updatedAt).getTime()) / 60000;
 			if (minutesAway > assessment.resumeTimeWindow) {
-				throw new AppError(`The resume time window (${assessment.resumeTimeWindow} minutes) has expired.`, HTTP_STATUS.BAD_REQUEST);
+				throw new AppError(
+					`The resume time window (${assessment.resumeTimeWindow} minutes) has expired.`,
+					HTTP_STATUS.BAD_REQUEST,
+				);
 			}
 
 			if (resumeReason === "disconnect" && !assessment.resumeAfterDisconnect) {
-				throw new AppError("Resuming after network disconnect is disabled for this assessment.", HTTP_STATUS.BAD_REQUEST);
+				throw new AppError(
+					"Resuming after network disconnect is disabled for this assessment.",
+					HTTP_STATUS.BAD_REQUEST,
+				);
 			}
 			if (resumeReason === "crash" && !assessment.resumeAfterCrash) {
-				throw new AppError("Resuming after browser crash is disabled for this assessment.", HTTP_STATUS.BAD_REQUEST);
+				throw new AppError(
+					"Resuming after browser crash is disabled for this assessment.",
+					HTTP_STATUS.BAD_REQUEST,
+				);
 			}
 			if (resumeReason === "logout" && !assessment.resumeAfterLogout) {
-				throw new AppError("Resuming after manual logout is disabled for this assessment.", HTTP_STATUS.BAD_REQUEST);
+				throw new AppError(
+					"Resuming after manual logout is disabled for this assessment.",
+					HTTP_STATUS.BAD_REQUEST,
+				);
 			}
 
 			// Increment resumeCount
@@ -463,32 +508,44 @@ export async function startAttempt(req: Request, res: Response): Promise<void> {
 				where: { id: latest.id },
 				data: {
 					resumeCount: latest.resumeCount + 1,
-					isOnline: true
+					isOnline: true,
 				},
 				include: {
-					answers: true
-				}
+					answers: true,
+				},
 			});
 
 			sendSuccess(
-				res, 
-				{ attempt: updatedAttempt, questions: (assessment.questions || []).map((q: any) => ({ ...q, correctAnswer: null })) }, 
-				"Attempt resumed successfully", 
-				HTTP_STATUS.OK
+				res,
+				{
+					attempt: updatedAttempt,
+					questions: (assessment.questions || []).map((q: any) => ({ ...q, correctAnswer: null })),
+				},
+				"Attempt resumed successfully",
+				HTTP_STATUS.OK,
 			);
 			return;
 		} else {
 			// Previous attempt is submitted. Checking if we can start a new attempt (retake)
 			if (!assessment.retakeAllowed) {
-				throw new AppError("You have already completed this assessment. Retakes are not allowed.", HTTP_STATUS.BAD_REQUEST);
+				throw new AppError(
+					"You have already completed this assessment. Retakes are not allowed.",
+					HTTP_STATUS.BAD_REQUEST,
+				);
 			}
 
 			if (attempts.length >= assessment.attemptLimit) {
-				throw new AppError(`Maximum attempt limit of ${assessment.attemptLimit} reached.`, HTTP_STATUS.BAD_REQUEST);
+				throw new AppError(
+					`Maximum attempt limit of ${assessment.attemptLimit} reached.`,
+					HTTP_STATUS.BAD_REQUEST,
+				);
 			}
 
 			if (assessment.retakeDate && new Date() < new Date(assessment.retakeDate)) {
-				throw new AppError(`Retakes are only allowed after ${new Date(assessment.retakeDate).toLocaleString()}`, HTTP_STATUS.BAD_REQUEST);
+				throw new AppError(
+					`Retakes are only allowed after ${new Date(assessment.retakeDate).toLocaleString()}`,
+					HTTP_STATUS.BAD_REQUEST,
+				);
 			}
 		}
 	}
@@ -505,13 +562,16 @@ export async function startAttempt(req: Request, res: Response): Promise<void> {
 			timeLeft: assessment.duration * 60,
 		},
 		include: {
-			answers: true
-		}
+			answers: true,
+		},
 	});
 
 	sendSuccess(
 		res,
-		{ attempt, questions: (assessment.questions || []).map((q: any) => ({ ...q, correctAnswer: null })) },
+		{
+			attempt,
+			questions: (assessment.questions || []).map((q: any) => ({ ...q, correctAnswer: null })),
+		},
 		"Attempt started successfully",
 		HTTP_STATUS.CREATED,
 	);
@@ -534,7 +594,8 @@ export async function updateProgress(req: Request, res: Response): Promise<void>
 		where: { id: attemptId },
 		data: {
 			progress: progress !== undefined ? Number(progress) : attempt.progress,
-			integrityScore: integrityScore !== undefined ? Number(integrityScore) : attempt.integrityScore,
+			integrityScore:
+				integrityScore !== undefined ? Number(integrityScore) : attempt.integrityScore,
 		},
 	});
 
@@ -547,17 +608,7 @@ export async function updateProgress(req: Request, res: Response): Promise<void>
  */
 export async function logViolation(req: Request, res: Response): Promise<void> {
 	const attemptId = getParamString(req.params.attemptId);
-	const { 
-		type, 
-		severity, 
-		description, 
-		evidence, 
-		browser, 
-		os, 
-		network, 
-		latency, 
-		device 
-	} = req.body;
+	const { type, severity, description, evidence, browser, os, network, latency, device } = req.body;
 
 	const attempt = await prisma.assessmentAttempt.findUnique({ where: { id: attemptId } });
 	if (!attempt) {
@@ -600,11 +651,13 @@ export async function logViolation(req: Request, res: Response): Promise<void> {
 
 	const updated = await prisma.assessmentAttempt.update({
 		where: { id: attemptId },
-		data: { 
+		data: {
 			integrityScore: newScore,
 			// Also update live telemetry state based on violation
 			...(type === "internet-disconnect" ? { isOnline: false, networkQuality: "Offline" } : {}),
-			...(type === "slow-network" ? { networkQuality: "Slow", networkLatency: latency ? Number(latency) : 150 } : {}),
+			...(type === "slow-network"
+				? { networkQuality: "Slow", networkLatency: latency ? Number(latency) : 150 }
+				: {}),
 			...(type === "face-missing" || type === "no-face" ? { faceStatus: "Missing" } : {}),
 			...(type === "multiple-faces" ? { faceStatus: "Multiple Faces" } : {}),
 			...(type === "gaze-away" || type === "looking-away" ? { faceStatus: "Looking Away" } : {}),
@@ -627,10 +680,10 @@ export async function submitAttempt(req: Request, res: Response): Promise<void> 
 	const attemptId = getParamString(req.params.attemptId);
 	const { answers } = req.body;
 
-	const attempt = await prisma.assessmentAttempt.findUnique({
+	const attempt = (await prisma.assessmentAttempt.findUnique({
 		where: { id: attemptId },
 		include: { assessment: { include: { questions: true } } },
-	}) as any;
+	})) as any;
 
 	if (!attempt) {
 		throw new AppError("Attempt not found", HTTP_STATUS.NOT_FOUND);
@@ -642,7 +695,7 @@ export async function submitAttempt(req: Request, res: Response): Promise<void> 
 
 	let totalScore = 0;
 	let maxScore = 0;
-	let hasLowConfidence = false;
+	const hasLowConfidence = false;
 
 	// Process each answer
 	if (answers && Array.isArray(answers) && attempt.assessment?.questions) {
@@ -654,11 +707,12 @@ export async function submitAttempt(req: Request, res: Response): Promise<void> 
 			let aiGrade: number | null = null;
 			let aiConfidence: number | null = null;
 			let isFlagged = false;
-			let aiEvaluationStr: string | null = null;
+			const aiEvaluationStr: string | null = null;
 			let embeddingStr: string | null = null;
 
 			if (question.type === "multiple-choice") {
-				const isCorrect = question.correctAnswer?.trim().toLowerCase() === ans.response?.trim().toLowerCase();
+				const isCorrect =
+					question.correctAnswer?.trim().toLowerCase() === ans.response?.trim().toLowerCase();
 				aiGrade = isCorrect ? question.points : 0;
 				aiConfidence = 1.0;
 				totalScore += aiGrade ?? 0;
@@ -681,7 +735,7 @@ export async function submitAttempt(req: Request, res: Response): Promise<void> 
 					isFlagged,
 					aiEvaluation: aiEvaluationStr,
 					embedding: embeddingStr,
-					originalResponse: ans.response || ""
+					originalResponse: ans.response || "",
 				},
 			});
 		}
@@ -704,8 +758,8 @@ export async function submitAttempt(req: Request, res: Response): Promise<void> 
 	await prisma.evaluationJob.create({
 		data: {
 			attemptId,
-			status: "pending"
-		}
+			status: "pending",
+		},
 	});
 
 	// Broadcast attempt-submitted event via WebSockets
@@ -747,145 +801,180 @@ export async function getAttempts(req: Request, res: Response): Promise<void> {
 }
 
 export function calculateRadarMetrics(attempt: any) {
-  const violations = attempt.violations || [];
-  
-  // 1. Focus calculation
-  const gazeAwayCount = violations.filter((v: any) => v.type === "gaze-away").length;
-  const noFaceCount = violations.filter((v: any) => v.type === "no-face").length;
-  let focus = 100 - (gazeAwayCount * 12) - (noFaceCount * 15);
-  focus = Math.max(30, Math.min(100, focus));
-  const focusReason = gazeAwayCount === 0 && noFaceCount === 0
-    ? "Student maintained eye contact and face alignment for 100% of the assessment."
-    : `Student distracted: flagged ${gazeAwayCount} gaze alerts and ${noFaceCount} face-not-detected warnings.`;
+	const violations = attempt.violations || [];
 
-  // 2. Integrity calculation
-  const tabSwitches = violations.filter((v: any) => v.type === "tab-switch").length;
-  let integrity = Math.round(attempt.integrityScore);
-  if (tabSwitches > 0) {
-    integrity = Math.max(20, Math.min(integrity, 100 - (tabSwitches * 20)));
-  }
-  const integrityReason = tabSwitches === 0 && integrity >= 90
-    ? "No plagiarism, AI content risk low, and zero suspicious browser activities."
-    : `Suspicious browser activity: detected ${tabSwitches} tab switches. Integrity index reduced.`;
+	// 1. Focus calculation
+	const gazeAwayCount = violations.filter((v: any) => v.type === "gaze-away").length;
+	const noFaceCount = violations.filter((v: any) => v.type === "no-face").length;
+	let focus = 100 - gazeAwayCount * 12 - noFaceCount * 15;
+	focus = Math.max(30, Math.min(100, focus));
+	const focusReason =
+		gazeAwayCount === 0 && noFaceCount === 0
+			? "Student maintained eye contact and face alignment for 100% of the assessment."
+			: `Student distracted: flagged ${gazeAwayCount} gaze alerts and ${noFaceCount} face-not-detected warnings.`;
 
-  // 3. Collaboration calculation
-  const talkingCount = violations.filter((v: any) => v.type === "talking").length;
-  const multipleFaces = violations.filter((v: any) => v.type === "multiple-faces").length;
-  let collaboration = 100 - (talkingCount * 15) - (multipleFaces * 35);
-  collaboration = Math.max(25, Math.min(100, collaboration));
-  const collaborationReason = talkingCount === 0 && multipleFaces === 0
-    ? "No secondary voices or multiple face detection flags triggered."
-    : `Potential collaboration: flagged ${talkingCount} talking indicators and ${multipleFaces} multiple-face warnings.`;
+	// 2. Integrity calculation
+	const tabSwitches = violations.filter((v: any) => v.type === "tab-switch").length;
+	let integrity = Math.round(attempt.integrityScore);
+	if (tabSwitches > 0) {
+		integrity = Math.max(20, Math.min(integrity, 100 - tabSwitches * 20));
+	}
+	const integrityReason =
+		tabSwitches === 0 && integrity >= 90
+			? "No plagiarism, AI content risk low, and zero suspicious browser activities."
+			: `Suspicious browser activity: detected ${tabSwitches} tab switches. Integrity index reduced.`;
 
-  // 4. Consistency calculation
-  const consistency = Math.max(40, Math.min(100, 100 - (violations.length * 8)));
-  const consistencyReason = violations.length < 2
-    ? "Typing patterns and continuous identity verification remained stable."
-    : `Anomalous pattern spikes detected during environmental alert sequences.`;
+	// 3. Collaboration calculation
+	const talkingCount = violations.filter((v: any) => v.type === "talking").length;
+	const multipleFaces = violations.filter((v: any) => v.type === "multiple-faces").length;
+	let collaboration = 100 - talkingCount * 15 - multipleFaces * 35;
+	collaboration = Math.max(25, Math.min(100, collaboration));
+	const collaborationReason =
+		talkingCount === 0 && multipleFaces === 0
+			? "No secondary voices or multiple face detection flags triggered."
+			: `Potential collaboration: flagged ${talkingCount} talking indicators and ${multipleFaces} multiple-face warnings.`;
 
-  // 5. Accuracy calculation
-  const totalPoints = attempt.assessment?.questions?.reduce((acc: number, q: any) => acc + (q.points || 1), 0) || 10;
-  const score = attempt.score ?? 0;
-  const accuracy = totalPoints > 0 ? Math.max(30, Math.min(100, Math.round((score / totalPoints) * 100))) : 80;
-  const accuracyReason = attempt.score !== null
-    ? `Semantic response evaluation matches model expected correctness profile at ${accuracy}%.`
-    : "Assessment pending evaluation. Current semantic answer correctness is verified.";
+	// 4. Consistency calculation
+	const consistency = Math.max(40, Math.min(100, 100 - violations.length * 8));
+	const consistencyReason =
+		violations.length < 2
+			? "Typing patterns and continuous identity verification remained stable."
+			: `Anomalous pattern spikes detected during environmental alert sequences.`;
 
-  // 6. Participation calculation
-  const answeredCount = attempt.answers?.length || 0;
-  const questionCount = attempt.assessment?.questions?.length || 1;
-  const answersRatio = questionCount > 0 ? answeredCount / questionCount : 1;
-  let participation = Math.round(answersRatio * 100);
-  participation = Math.max(30, Math.min(100, participation));
-  const participationReason = participation >= 90
-    ? "Student actively completed all questions and maintained active webcam streams."
-    : `Student submitted with unanswered questions. Attendance recorded at ${participation}%.`;
+	// 5. Accuracy calculation
+	const totalPoints =
+		attempt.assessment?.questions?.reduce((acc: number, q: any) => acc + (q.points || 1), 0) || 10;
+	const score = attempt.score ?? 0;
+	const accuracy =
+		totalPoints > 0 ? Math.max(30, Math.min(100, Math.round((score / totalPoints) * 100))) : 80;
+	const accuracyReason =
+		attempt.score !== null
+			? `Semantic response evaluation matches model expected correctness profile at ${accuracy}%.`
+			: "Assessment pending evaluation. Current semantic answer correctness is verified.";
 
-  return {
-    radarMetrics: {
-      focus,
-      integrity,
-      collaboration,
-      consistency,
-      accuracy,
-      participation
-    },
-    agentAnalysis: {
-      focusAgent: {
-        score: focus,
-        reason: focusReason,
-        contributingAgents: [
-          { name: "Face Detection Agent", score: Math.round(focus * 1.05) },
-          { name: "Eye Tracking Agent", score: Math.round(focus * 0.95) },
-          { name: "Head Pose Agent", score: focus },
-          { name: "Screen Attention Agent", score: Math.round(focus * 1.02) }
-        ],
-        evidence: gazeAwayCount === 0 ? ["Face aligned continuously", "Eye contact tracked at 95%+"] : ["DISTRACTION: Gaze away from screen detected", "WARNING: Face not aligned"],
-        recommendation: focus >= 80 ? "Continue standard monitoring." : "Recommend review of webcam logs for persistent distraction."
-      },
-      integrityAgent: {
-        score: integrity,
-        reason: integrityReason,
-        contributingAgents: [
-          { name: "AI Generated Content Agent", score: Math.round(integrity * 0.98) },
-          { name: "Plagiarism Agent", score: Math.round(integrity * 1.02) },
-          { name: "Browser Activity Agent", score: integrity },
-          { name: "Copy Paste Agent", score: 100 }
-        ],
-        evidence: tabSwitches === 0 ? ["No copied content", "No AI writing patterns", "No browser violations"] : ["VIOLATION: Tab switching warning logged"],
-        recommendation: integrity >= 80 ? "Continue standard monitoring." : "Escalate to faculty review due to multiple tab-switches."
-      },
-      collaborationAgent: {
-        score: collaboration,
-        reason: collaborationReason,
-        contributingAgents: [
-          { name: "Multiple Face Detection", score: multipleFaces > 0 ? 50 : 100 },
-          { name: "Voice Detection", score: talkingCount > 0 ? 60 : 100 },
-          { name: "External Device Detection", score: 100 },
-          { name: "Unauthorized Communication Detection", score: 100 }
-        ],
-        evidence: talkingCount === 0 && multipleFaces === 0 ? ["Single user detected in frame", "No voice background noise"] : ["VOICE: Secondary speaking sound detected", "WARNING: Second face detected in camera viewport"],
-        recommendation: collaboration >= 80 ? "Continue standard monitoring." : "Flag for communication override audit."
-      },
-      consistencyAgent: {
-        score: consistency,
-        reason: consistencyReason,
-        contributingAgents: [
-          { name: "Typing Pattern Agent", score: consistency },
-          { name: "Mouse Behaviour Agent", score: Math.round(consistency * 1.05) },
-          { name: "Face Stability Agent", score: Math.round(consistency * 0.95) },
-          { name: "Continuous Identity Verification", score: 100 }
-        ],
-        evidence: ["Keystroke dynamics within normal range", "Identity continuously checked via biometric hash"],
-        recommendation: "Biometric markers stable."
-      },
-      accuracyAgent: {
-        score: accuracy,
-        reason: accuracyReason,
-        contributingAgents: [
-          { name: "Assessment Evaluation", score: accuracy },
-          { name: "Semantic Answer Analysis", score: Math.round(accuracy * 0.98) },
-          { name: "Confidence Estimation", score: Math.round(accuracy * 1.02) },
-          { name: "Submission Validation", score: 100 }
-        ],
-        evidence: ["MCQs validated automatically", "Open-ended answers graded successfully"],
-        recommendation: "Grades finalized."
-      },
-      participationAgent: {
-        score: participation,
-        reason: participationReason,
-        contributingAgents: [
-          { name: "Time Spent", score: 100 },
-          { name: "Question Completion", score: participation },
-          { name: "Attendance", score: 100 },
-          { name: "Camera Availability", score: 100 },
-          { name: "Microphone Availability", score: 100 }
-        ],
-        evidence: [`${answeredCount} of ${questionCount} answers submitted`, "Webcam feed available throughout connection"],
-        recommendation: "Exam session fully recorded."
-      }
-    }
-  };
+	// 6. Participation calculation
+	const answeredCount = attempt.answers?.length || 0;
+	const questionCount = attempt.assessment?.questions?.length || 1;
+	const answersRatio = questionCount > 0 ? answeredCount / questionCount : 1;
+	let participation = Math.round(answersRatio * 100);
+	participation = Math.max(30, Math.min(100, participation));
+	const participationReason =
+		participation >= 90
+			? "Student actively completed all questions and maintained active webcam streams."
+			: `Student submitted with unanswered questions. Attendance recorded at ${participation}%.`;
+
+	return {
+		radarMetrics: {
+			focus,
+			integrity,
+			collaboration,
+			consistency,
+			accuracy,
+			participation,
+		},
+		agentAnalysis: {
+			focusAgent: {
+				score: focus,
+				reason: focusReason,
+				contributingAgents: [
+					{ name: "Face Detection Agent", score: Math.round(focus * 1.05) },
+					{ name: "Eye Tracking Agent", score: Math.round(focus * 0.95) },
+					{ name: "Head Pose Agent", score: focus },
+					{ name: "Screen Attention Agent", score: Math.round(focus * 1.02) },
+				],
+				evidence:
+					gazeAwayCount === 0
+						? ["Face aligned continuously", "Eye contact tracked at 95%+"]
+						: ["DISTRACTION: Gaze away from screen detected", "WARNING: Face not aligned"],
+				recommendation:
+					focus >= 80
+						? "Continue standard monitoring."
+						: "Recommend review of webcam logs for persistent distraction.",
+			},
+			integrityAgent: {
+				score: integrity,
+				reason: integrityReason,
+				contributingAgents: [
+					{ name: "AI Generated Content Agent", score: Math.round(integrity * 0.98) },
+					{ name: "Plagiarism Agent", score: Math.round(integrity * 1.02) },
+					{ name: "Browser Activity Agent", score: integrity },
+					{ name: "Copy Paste Agent", score: 100 },
+				],
+				evidence:
+					tabSwitches === 0
+						? ["No copied content", "No AI writing patterns", "No browser violations"]
+						: ["VIOLATION: Tab switching warning logged"],
+				recommendation:
+					integrity >= 80
+						? "Continue standard monitoring."
+						: "Escalate to faculty review due to multiple tab-switches.",
+			},
+			collaborationAgent: {
+				score: collaboration,
+				reason: collaborationReason,
+				contributingAgents: [
+					{ name: "Multiple Face Detection", score: multipleFaces > 0 ? 50 : 100 },
+					{ name: "Voice Detection", score: talkingCount > 0 ? 60 : 100 },
+					{ name: "External Device Detection", score: 100 },
+					{ name: "Unauthorized Communication Detection", score: 100 },
+				],
+				evidence:
+					talkingCount === 0 && multipleFaces === 0
+						? ["Single user detected in frame", "No voice background noise"]
+						: [
+								"VOICE: Secondary speaking sound detected",
+								"WARNING: Second face detected in camera viewport",
+							],
+				recommendation:
+					collaboration >= 80
+						? "Continue standard monitoring."
+						: "Flag for communication override audit.",
+			},
+			consistencyAgent: {
+				score: consistency,
+				reason: consistencyReason,
+				contributingAgents: [
+					{ name: "Typing Pattern Agent", score: consistency },
+					{ name: "Mouse Behaviour Agent", score: Math.round(consistency * 1.05) },
+					{ name: "Face Stability Agent", score: Math.round(consistency * 0.95) },
+					{ name: "Continuous Identity Verification", score: 100 },
+				],
+				evidence: [
+					"Keystroke dynamics within normal range",
+					"Identity continuously checked via biometric hash",
+				],
+				recommendation: "Biometric markers stable.",
+			},
+			accuracyAgent: {
+				score: accuracy,
+				reason: accuracyReason,
+				contributingAgents: [
+					{ name: "Assessment Evaluation", score: accuracy },
+					{ name: "Semantic Answer Analysis", score: Math.round(accuracy * 0.98) },
+					{ name: "Confidence Estimation", score: Math.round(accuracy * 1.02) },
+					{ name: "Submission Validation", score: 100 },
+				],
+				evidence: ["MCQs validated automatically", "Open-ended answers graded successfully"],
+				recommendation: "Grades finalized.",
+			},
+			participationAgent: {
+				score: participation,
+				reason: participationReason,
+				contributingAgents: [
+					{ name: "Time Spent", score: 100 },
+					{ name: "Question Completion", score: participation },
+					{ name: "Attendance", score: 100 },
+					{ name: "Camera Availability", score: 100 },
+					{ name: "Microphone Availability", score: 100 },
+				],
+				evidence: [
+					`${answeredCount} of ${questionCount} answers submitted`,
+					"Webcam feed available throughout connection",
+				],
+				recommendation: "Exam session fully recorded.",
+			},
+		},
+	};
 }
 
 /**
@@ -934,10 +1023,10 @@ export async function evaluateAttempt(req: Request, res: Response): Promise<void
 
 	const faculty = await checkFaculty(userId);
 
-	const attempt = await prisma.assessmentAttempt.findUnique({
+	const attempt = (await prisma.assessmentAttempt.findUnique({
 		where: { id: attemptId },
 		include: { answers: true },
-	}) as any;
+	})) as any;
 
 	if (!attempt) {
 		throw new AppError("Attempt not found", HTTP_STATUS.NOT_FOUND);
@@ -951,7 +1040,8 @@ export async function evaluateAttempt(req: Request, res: Response): Promise<void
 			if (!ans) continue;
 
 			const originalResponse = ans.originalResponse || ans.response;
-			const overrideStatus = g.overrideStatus || (Number(g.manualGrade) === ans.aiGrade ? "accepted" : "modified");
+			const overrideStatus =
+				g.overrideStatus || (Number(g.manualGrade) === ans.aiGrade ? "accepted" : "modified");
 
 			await prisma.answer.update({
 				where: { id: ans.id },
@@ -959,7 +1049,7 @@ export async function evaluateAttempt(req: Request, res: Response): Promise<void
 					manualGrade: Number(g.manualGrade),
 					feedback: g.feedback || null,
 					overrideStatus: overrideStatus,
-					originalResponse: originalResponse
+					originalResponse: originalResponse,
 				},
 			});
 
@@ -986,7 +1076,7 @@ export async function evaluateAttempt(req: Request, res: Response): Promise<void
 					facultyModifications: JSON.stringify({
 						manualGrade: Number(g.manualGrade),
 						feedback: g.feedback || null,
-						previousManualGrade: ans.manualGrade
+						previousManualGrade: ans.manualGrade,
 					}),
 					originalAnswer: originalResponse,
 					finalAnswerScore: Number(g.manualGrade),
@@ -994,8 +1084,8 @@ export async function evaluateAttempt(req: Request, res: Response): Promise<void
 					riskAnalysisResults,
 					overrideStatus,
 					facultyId: userId,
-					facultyName: faculty.name
-				}
+					facultyName: faculty.name,
+				},
 			});
 		}
 	}
@@ -1024,20 +1114,20 @@ export async function reEvaluateAttempt(req: Request, res: Response): Promise<vo
 
 	await checkFaculty(userId);
 
-	const attempt = await prisma.assessmentAttempt.findUnique({
+	const attempt = (await prisma.assessmentAttempt.findUnique({
 		where: { id: attemptId },
-		include: { 
+		include: {
 			answers: { include: { question: true } },
-			assessment: true
+			assessment: true,
 		},
-	}) as any;
+	})) as any;
 
 	if (!attempt) {
 		throw new AppError("Attempt not found", HTTP_STATUS.NOT_FOUND);
 	}
 
 	const violations = await prisma.violationAlert.findMany({
-		where: { attemptId }
+		where: { attemptId },
 	});
 
 	let totalScore = 0;
@@ -1045,20 +1135,21 @@ export async function reEvaluateAttempt(req: Request, res: Response): Promise<vo
 
 	for (const ans of attempt.answers) {
 		const question = ans.question;
-		
+
 		if (question.type === "multiple-choice") {
-			const isCorrect = question.correctAnswer?.trim().toLowerCase() === ans.response?.trim().toLowerCase();
+			const isCorrect =
+				question.correctAnswer?.trim().toLowerCase() === ans.response?.trim().toLowerCase();
 			const aiGrade = isCorrect ? question.points : 0;
 			totalScore += aiGrade;
-			
+
 			await prisma.answer.update({
 				where: { id: ans.id },
 				data: {
 					aiGrade,
 					aiConfidence: 1.0,
 					manualGrade: null,
-					overrideStatus: "none"
-				}
+					overrideStatus: "none",
+				},
 			});
 		} else if (question.type === "descriptive" || question.type === "coding") {
 			const evalResult = await orchestrateEvaluation(
@@ -1067,13 +1158,13 @@ export async function reEvaluateAttempt(req: Request, res: Response): Promise<vo
 				ans.response || "",
 				question.points,
 				violations,
-				attempt.integrityScore
+				attempt.integrityScore,
 			);
 
 			const aiGrade = evalResult.scores.consolidated;
 			const aiConfidence = evalResult.scores.reliability;
 			const isFlagged = evalResult.scores.reliability < 0.75;
-			
+
 			if (isFlagged) {
 				hasLowConfidence = true;
 			}
@@ -1088,8 +1179,8 @@ export async function reEvaluateAttempt(req: Request, res: Response): Promise<vo
 					aiEvaluation: JSON.stringify(evalResult),
 					embedding: JSON.stringify(await getEmbedding(ans.response || "")),
 					manualGrade: null,
-					overrideStatus: "none"
-				}
+					overrideStatus: "none",
+				},
 			});
 		}
 	}
@@ -1099,11 +1190,11 @@ export async function reEvaluateAttempt(req: Request, res: Response): Promise<vo
 		where: { id: attemptId },
 		data: {
 			status: attemptStatus,
-			score: totalScore
+			score: totalScore,
 		},
 		include: {
-			answers: { include: { question: true } }
-		}
+			answers: { include: { question: true } },
+		},
 	});
 
 	sendSuccess(res, updatedAttempt, "Re-evaluation completed successfully", HTTP_STATUS.OK);
@@ -1123,18 +1214,18 @@ export async function getAttemptAuditTrail(req: Request, res: Response): Promise
 
 	const attempt = await prisma.assessmentAttempt.findUnique({
 		where: { id: attemptId },
-		include: { answers: true }
+		include: { answers: true },
 	});
 
 	if (!attempt) {
 		throw new AppError("Attempt not found", HTTP_STATUS.NOT_FOUND);
 	}
 
-	const answerIds = attempt.answers.map(a => a.id);
+	const answerIds = attempt.answers.map((a) => a.id);
 
 	const auditTrails = await prisma.evaluationAuditTrail.findMany({
 		where: { answerId: { in: answerIds } },
-		orderBy: { timestamp: "desc" }
+		orderBy: { timestamp: "desc" },
 	});
 
 	sendSuccess(res, auditTrails, "Audit trail retrieved successfully", HTTP_STATUS.OK);
@@ -1155,14 +1246,14 @@ export async function getAssessmentAuditTrail(req: Request, res: Response): Prom
 	// Get all attempts for this assessment
 	const attempts = await prisma.assessmentAttempt.findMany({
 		where: { assessmentId },
-		include: { answers: true }
+		include: { answers: true },
 	});
 
-	const answerIds = attempts.flatMap(att => att.answers.map(ans => ans.id));
+	const answerIds = attempts.flatMap((att) => att.answers.map((ans) => ans.id));
 
 	const auditTrails = await prisma.evaluationAuditTrail.findMany({
 		where: { answerId: { in: answerIds } },
-		orderBy: { timestamp: "desc" }
+		orderBy: { timestamp: "desc" },
 	});
 
 	sendSuccess(res, auditTrails, "Assessment audit trail retrieved successfully", HTTP_STATUS.OK);
@@ -1180,15 +1271,15 @@ export async function getAnalytics(req: Request, res: Response): Promise<void> {
 
 	await checkFaculty(userId);
 
-	const attempts = await prisma.assessmentAttempt.findMany({
+	const attempts = (await prisma.assessmentAttempt.findMany({
 		where: { assessmentId: id, status: { in: ["submitted", "graded", "Faculty Review Required"] } },
 		include: { violations: true, answers: true },
-	}) as any[];
+	})) as any[];
 
-	const assessment = await prisma.assessment.findUnique({
+	const assessment = (await prisma.assessment.findUnique({
 		where: { id },
 		include: { questions: true },
-	}) as any;
+	})) as any;
 
 	if (!assessment) {
 		throw new AppError("Assessment not found", HTTP_STATUS.NOT_FOUND);
@@ -1212,7 +1303,7 @@ export async function getAnalytics(req: Request, res: Response): Promise<void> {
 		if (score < lowestScore) lowestScore = score;
 
 		totalIntegrity += att.integrityScore;
-		totalViolations += (att.violations?.length || 0);
+		totalViolations += att.violations?.length || 0;
 
 		// Score categorization
 		const percentage = score;
@@ -1228,19 +1319,27 @@ export async function getAnalytics(req: Request, res: Response): Promise<void> {
 		}
 	}
 
-	const averageScore = totalAttemptsCount > 0 ? Math.round((totalScore / totalAttemptsCount) * 10) / 10 : 0;
-	const averageIntegrity = totalAttemptsCount > 0 ? Math.round(totalIntegrity / totalAttemptsCount) : 100;
+	const averageScore =
+		totalAttemptsCount > 0 ? Math.round((totalScore / totalAttemptsCount) * 10) / 10 : 0;
+	const averageIntegrity =
+		totalAttemptsCount > 0 ? Math.round(totalIntegrity / totalAttemptsCount) : 100;
 
 	// Calculate learning outcome attainment and question difficulty analysis
 	const questionStats = (assessment.questions || []).map((q: any) => {
-		const answersForQuestion = attempts.flatMap((att) => (att.answers || []).filter((ans: any) => ans.questionId === q.id));
+		const answersForQuestion = attempts.flatMap((att) =>
+			(att.answers || []).filter((ans: any) => ans.questionId === q.id),
+		);
 		const answersCount = answersForQuestion.length;
 		const correctAnswersCount = answersForQuestion.filter((ans: any) => {
-			const grade = ans.manualGrade !== null && ans.manualGrade !== undefined ? ans.manualGrade : (ans.aiGrade || 0);
+			const grade =
+				ans.manualGrade !== null && ans.manualGrade !== undefined
+					? ans.manualGrade
+					: ans.aiGrade || 0;
 			return grade >= q.points * 0.7;
 		}).length;
 
-		const successRate = answersCount > 0 ? Math.round((correctAnswersCount / answersCount) * 100) : 100;
+		const successRate =
+			answersCount > 0 ? Math.round((correctAnswersCount / answersCount) * 100) : 100;
 		return {
 			questionId: q.id,
 			text: q.text,
@@ -1272,19 +1371,19 @@ export async function getAnalytics(req: Request, res: Response): Promise<void> {
  */
 export async function saveAttemptState(req: Request, res: Response): Promise<void> {
 	const attemptId = getParamString(req.params.attemptId);
-	const { 
-		answers, 
-		currentQuestionIndex, 
-		timeLeft, 
-		markedQuestions, 
-		visitedQuestions, 
-		progress, 
+	const {
+		answers,
+		currentQuestionIndex,
+		timeLeft,
+		markedQuestions,
+		visitedQuestions,
+		progress,
 		integrityScore,
 		networkQuality,
 		networkLatency,
 		faceStatus,
 		backgroundNoise,
-		isOnline
+		isOnline,
 	} = req.body;
 
 	const attempt = await prisma.assessmentAttempt.findUnique({ where: { id: attemptId } });
@@ -1300,18 +1399,29 @@ export async function saveAttemptState(req: Request, res: Response): Promise<voi
 	const updatedAttempt = await prisma.assessmentAttempt.update({
 		where: { id: attemptId },
 		data: {
-			currentQuestionIndex: currentQuestionIndex !== undefined ? Number(currentQuestionIndex) : attempt.currentQuestionIndex,
+			currentQuestionIndex:
+				currentQuestionIndex !== undefined
+					? Number(currentQuestionIndex)
+					: attempt.currentQuestionIndex,
 			timeLeft: timeLeft !== undefined ? Number(timeLeft) : attempt.timeLeft,
-			markedQuestions: markedQuestions !== undefined ? JSON.stringify(markedQuestions) : attempt.markedQuestions,
-			visitedQuestions: visitedQuestions !== undefined ? JSON.stringify(visitedQuestions) : attempt.visitedQuestions,
+			markedQuestions:
+				markedQuestions !== undefined ? JSON.stringify(markedQuestions) : attempt.markedQuestions,
+			visitedQuestions:
+				visitedQuestions !== undefined
+					? JSON.stringify(visitedQuestions)
+					: attempt.visitedQuestions,
 			progress: progress !== undefined ? Number(progress) : attempt.progress,
-			integrityScore: integrityScore !== undefined ? Number(integrityScore) : attempt.integrityScore,
-			networkQuality: networkQuality !== undefined ? String(networkQuality) : attempt.networkQuality,
-			networkLatency: networkLatency !== undefined ? Number(networkLatency) : attempt.networkLatency,
+			integrityScore:
+				integrityScore !== undefined ? Number(integrityScore) : attempt.integrityScore,
+			networkQuality:
+				networkQuality !== undefined ? String(networkQuality) : attempt.networkQuality,
+			networkLatency:
+				networkLatency !== undefined ? Number(networkLatency) : attempt.networkLatency,
 			faceStatus: faceStatus !== undefined ? String(faceStatus) : attempt.faceStatus,
-			backgroundNoise: backgroundNoise !== undefined ? String(backgroundNoise) : attempt.backgroundNoise,
+			backgroundNoise:
+				backgroundNoise !== undefined ? String(backgroundNoise) : attempt.backgroundNoise,
 			isOnline: isOnline !== undefined ? !!isOnline : attempt.isOnline,
-		}
+		},
 	});
 
 	// Upsert answers
@@ -1321,24 +1431,24 @@ export async function saveAttemptState(req: Request, res: Response): Promise<voi
 			const existingAns = await prisma.answer.findFirst({
 				where: {
 					attemptId,
-					questionId: ans.questionId
-				}
+					questionId: ans.questionId,
+				},
 			});
 
 			if (existingAns) {
 				await prisma.answer.update({
 					where: { id: existingAns.id },
 					data: {
-						response: ans.response !== undefined ? String(ans.response) : existingAns.response
-					}
+						response: ans.response !== undefined ? String(ans.response) : existingAns.response,
+					},
 				});
 			} else {
 				await prisma.answer.create({
 					data: {
 						attemptId,
 						questionId: ans.questionId,
-						response: String(ans.response || "")
-					}
+						response: String(ans.response || ""),
+					},
 				});
 			}
 		}

@@ -5,10 +5,9 @@ import { magicLink, openAPI } from "better-auth/plugins";
 
 import { env } from "../config/env";
 import { prisma } from "../database";
+import { verifyFace } from "../features/proctoring/services/proctoring-service";
 import { sendEmail } from "../services/mail";
 import { requestContextStore } from "../utils/request-context";
-
-import { verifyFace } from "../features/proctoring/services/proctoring-service";
 
 export const auth = betterAuth({
 	session: {
@@ -173,12 +172,17 @@ export const auth = betterAuth({
 								message: "Your account is suspended.",
 							});
 						}
-						if (dbUser.status === "locked" || (dbUser.lockedUntil && new Date(dbUser.lockedUntil).getTime() > Date.now())) {
+						if (
+							dbUser.status === "locked" ||
+							(dbUser.lockedUntil && new Date(dbUser.lockedUntil).getTime() > Date.now())
+						) {
 							const lockedTime = dbUser.lockedUntil ? new Date(dbUser.lockedUntil).getTime() : 0;
-							const minsLeft = lockedTime > Date.now() ? Math.ceil((lockedTime - Date.now()) / 60000) : 0;
-							const msg = minsLeft > 0
-								? `Your account is temporarily locked. Please try again after ${minsLeft} minutes.`
-								: "Your account is locked. Please contact administrator for assistance.";
+							const minsLeft =
+								lockedTime > Date.now() ? Math.ceil((lockedTime - Date.now()) / 60000) : 0;
+							const msg =
+								minsLeft > 0
+									? `Your account is temporarily locked. Please try again after ${minsLeft} minutes.`
+									: "Your account is locked. Please contact administrator for assistance.";
 							throw new APIError("UNAUTHORIZED", {
 								message: msg,
 							});
@@ -229,12 +233,17 @@ export const auth = betterAuth({
 							message: "Your account is suspended.",
 						});
 					}
-					if (dbUser.status === "locked" || (dbUser.lockedUntil && new Date(dbUser.lockedUntil).getTime() > Date.now())) {
+					if (
+						dbUser.status === "locked" ||
+						(dbUser.lockedUntil && new Date(dbUser.lockedUntil).getTime() > Date.now())
+					) {
 						const lockedTime = dbUser.lockedUntil ? new Date(dbUser.lockedUntil).getTime() : 0;
-						const minsLeft = lockedTime > Date.now() ? Math.ceil((lockedTime - Date.now()) / 60000) : 0;
-						const msg = minsLeft > 0
-							? `Your account is temporarily locked. Please try again after ${minsLeft} minutes.`
-							: "Your account is locked. Please contact administrator for assistance.";
+						const minsLeft =
+							lockedTime > Date.now() ? Math.ceil((lockedTime - Date.now()) / 60000) : 0;
+						const msg =
+							minsLeft > 0
+								? `Your account is temporarily locked. Please try again after ${minsLeft} minutes.`
+								: "Your account is locked. Please contact administrator for assistance.";
 						throw new APIError("UNAUTHORIZED", {
 							message: msg,
 						});
@@ -297,6 +306,13 @@ export const auth = betterAuth({
 
 	secret: env.BETTER_AUTH_SECRET,
 	baseURL: env.BETTER_AUTH_URL,
+
+	account: {
+		accountLinking: {
+			enabled: true,
+			trustedProviders: ["google"],
+		},
+	},
 
 	trustedOrigins: [
 		env.BETTER_AUTH_URL,

@@ -1,12 +1,12 @@
 import { type IRouter, Router } from "express";
 import {
-  getProfile,
-  updateProfile,
-  changePassword,
-  toggle2FA,
-  getActivityHistory,
-  getSessions,
-  revokeSession
+	changePassword,
+	getActivityHistory,
+	getProfile,
+	getSessions,
+	revokeSession,
+	toggle2FA,
+	updateProfile,
 } from "../controllers/profile-controller";
 
 const router: IRouter = Router();

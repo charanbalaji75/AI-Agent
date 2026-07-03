@@ -1,16 +1,16 @@
+import { hashPassword, verifyPassword } from "better-auth/crypto";
 import type { Request, Response } from "express";
 import { HTTP_STATUS } from "@/constants/http-status";
 import { prisma } from "@/database";
+import { getIO } from "@/providers/socket";
 import { AppError } from "@/utils/app-error";
 import { sendSuccess } from "@/utils/response";
 import * as adminService from "../services/admin-service";
-import { 
-	getPlatformState, 
-	updatePlatformState, 
-	logSelfHealingAction 
+import {
+	getPlatformState,
+	logSelfHealingAction,
+	updatePlatformState,
 } from "../services/platform-state";
-import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { getIO } from "@/providers/socket";
 
 export async function getUsersHandler(req: Request, res: Response) {
 	const users = await adminService.getAllUsers();
@@ -160,7 +160,10 @@ export async function updateUserRoleHandler(req: Request, res: Response) {
 	}
 
 	if (!role || (role !== "admin" && role !== "user" && role !== "faculty" && role !== "support")) {
-		throw new AppError("A valid role ('admin', 'user', 'faculty', or 'support') is required", HTTP_STATUS.BAD_REQUEST);
+		throw new AppError(
+			"A valid role ('admin', 'user', 'faculty', or 'support') is required",
+			HTTP_STATUS.BAD_REQUEST,
+		);
 	}
 
 	const targetUser = await prisma.user.findUnique({ where: { id: userId } });
@@ -202,25 +205,36 @@ export async function getSettingsHandler(req: Request, res: Response) {
 export async function updateSettingsHandler(req: Request, res: Response) {
 	const adminUser = (req as any).user;
 	const updates = req.body;
-	
+
 	const oldState = { ...getPlatformState() };
 	const state = updatePlatformState(updates);
-	
+
 	const ip = (req.headers["x-forwarded-for"] as string) ?? req.socket.remoteAddress;
 	const ua = req.headers["user-agent"];
 
 	// Log change
 	let logMsg = `Platform settings updated by admin (${adminUser.email})`;
-	if (updates.maintenanceMode !== undefined && updates.maintenanceMode !== oldState.maintenanceMode) {
+	if (
+		updates.maintenanceMode !== undefined &&
+		updates.maintenanceMode !== oldState.maintenanceMode
+	) {
 		logMsg = `Maintenance Mode toggled to ${updates.maintenanceMode ? "ENABLED" : "DISABLED"} by admin (${adminUser.email})`;
 		logSelfHealingAction("System Settings", logMsg, "MONITOR");
 	}
-	if (updates.emergencyShutdown !== undefined && updates.emergencyShutdown !== oldState.emergencyShutdown) {
+	if (
+		updates.emergencyShutdown !== undefined &&
+		updates.emergencyShutdown !== oldState.emergencyShutdown
+	) {
 		logMsg = `Emergency Shutdown toggled to ${updates.emergencyShutdown ? "ENABLED" : "DISABLED"} by admin (${adminUser.email})`;
 		logSelfHealingAction("Emergency System Controller", logMsg, "MONITOR");
 	}
-	if (updates.securityAgentEnabled !== undefined && updates.securityAgentEnabled !== oldState.securityAgentEnabled) {
-		const { startSecurityThreatSimulator, stopSecurityThreatSimulator } = await import("../services/security-agent");
+	if (
+		updates.securityAgentEnabled !== undefined &&
+		updates.securityAgentEnabled !== oldState.securityAgentEnabled
+	) {
+		const { startSecurityThreatSimulator, stopSecurityThreatSimulator } = await import(
+			"../services/security-agent"
+		);
 		if (updates.securityAgentEnabled) {
 			startSecurityThreatSimulator();
 			logMsg = `WAF Security Agent toggled to ENABLED (monitoring started) by admin (${adminUser.email})`;
@@ -231,13 +245,7 @@ export async function updateSettingsHandler(req: Request, res: Response) {
 		logSelfHealingAction("WAF Security Agent Manager", logMsg, "MONITOR");
 	}
 
-	await adminService.logAdminAction(
-		adminUser.id,
-		adminUser.id,
-		logMsg,
-		ip,
-		ua
-	);
+	await adminService.logAdminAction(adminUser.id, adminUser.id, logMsg, ip, ua);
 
 	sendSuccess(res, state, "Platform settings updated successfully", HTTP_STATUS.OK);
 }
@@ -266,8 +274,8 @@ export async function getSystemHealthHandler(req: Request, res: Response) {
 			storageTotal: 40.0,
 			backupStatus: "Automated daily",
 			networkUptime: "99.99%",
-			sslExpiryDays: 284
-		}
+			sslExpiryDays: 284,
+		},
 	};
 
 	sendSuccess(res, healthData, "System health retrieved successfully", HTTP_STATUS.OK);
@@ -283,14 +291,70 @@ export async function getAgentStatusHandler(req: Request, res: Response) {
 	const totalAudits = await prisma.evaluationAuditTrail.count();
 
 	const agents = [
-		{ name: "Identity Verification Agent", status: "Active", uptime: "99.98%", activeTasks: totalAttempts > 0 ? 1 : 0, failures: 0, metric: `${totalAttempts} attempts processed` },
-		{ name: "Evaluation Orchestrator Agent", status: "Active", uptime: "99.95%", activeTasks: gradedAttempts, failures: 0, metric: `${gradedAttempts} graded` },
-		{ name: "Similarity Detection Agent", status: "Active", uptime: "100%", activeTasks: flaggedAnswers, failures: 0, metric: `${flaggedAnswers} flagged answers` },
-		{ name: "Integrity Analysis Agent", status: "Active", uptime: "99.97%", activeTasks: totalViolations, failures: 0, metric: `${totalViolations} violations logged` },
-		{ name: "Risk Assessment Agent", status: "Active", uptime: "99.96%", activeTasks: 0, failures: 0, metric: `${totalAnswers} answers analysed` },
-		{ name: "AI Support Agent", status: "Active", uptime: "100%", activeTasks: 0, failures: 0, metric: "Standby" },
-		{ name: "Database Memory Agent", status: "Active", uptime: "100%", activeTasks: 0, failures: 0, metric: `${totalAudits} audit trails` },
-		{ name: "Institutional Report Agent", status: "Active", uptime: "99.99%", activeTasks: 0, failures: 0, metric: `${gradedAttempts} reports generated` }
+		{
+			name: "Identity Verification Agent",
+			status: "Active",
+			uptime: "99.98%",
+			activeTasks: totalAttempts > 0 ? 1 : 0,
+			failures: 0,
+			metric: `${totalAttempts} attempts processed`,
+		},
+		{
+			name: "Evaluation Orchestrator Agent",
+			status: "Active",
+			uptime: "99.95%",
+			activeTasks: gradedAttempts,
+			failures: 0,
+			metric: `${gradedAttempts} graded`,
+		},
+		{
+			name: "Similarity Detection Agent",
+			status: "Active",
+			uptime: "100%",
+			activeTasks: flaggedAnswers,
+			failures: 0,
+			metric: `${flaggedAnswers} flagged answers`,
+		},
+		{
+			name: "Integrity Analysis Agent",
+			status: "Active",
+			uptime: "99.97%",
+			activeTasks: totalViolations,
+			failures: 0,
+			metric: `${totalViolations} violations logged`,
+		},
+		{
+			name: "Risk Assessment Agent",
+			status: "Active",
+			uptime: "99.96%",
+			activeTasks: 0,
+			failures: 0,
+			metric: `${totalAnswers} answers analysed`,
+		},
+		{
+			name: "AI Support Agent",
+			status: "Active",
+			uptime: "100%",
+			activeTasks: 0,
+			failures: 0,
+			metric: "Standby",
+		},
+		{
+			name: "Database Memory Agent",
+			status: "Active",
+			uptime: "100%",
+			activeTasks: 0,
+			failures: 0,
+			metric: `${totalAudits} audit trails`,
+		},
+		{
+			name: "Institutional Report Agent",
+			status: "Active",
+			uptime: "99.99%",
+			activeTasks: 0,
+			failures: 0,
+			metric: `${gradedAttempts} reports generated`,
+		},
 	];
 
 	sendSuccess(res, agents, "AI Agent statuses retrieved successfully", HTTP_STATUS.OK);
@@ -300,37 +364,43 @@ export async function getAssessmentsComplianceHandler(req: Request, res: Respons
 	const assessments = await prisma.assessment.findMany({
 		include: {
 			_count: {
-				select: { attempts: true }
-			}
-		}
+				select: { attempts: true },
+			},
+		},
 	});
 
 	// Compute real violation rate per assessment
-	const formatted = await Promise.all(assessments.map(async (a) => {
-		const isComplianceFlagged = a.browserLockdown === false || a.faceVerification === false;
-		const violations = await prisma.violationAlert.count({
-			where: { attempt: { assessmentId: a.id } }
-		});
-		const rate = a._count.attempts > 0 ? Math.round((violations / Math.max(a._count.attempts, 1)) * 100 * 10) / 10 : 0;
-		return {
-			id: a.id,
-			title: a.title,
-			duration: a.duration,
-			attemptsCount: a._count.attempts,
-			published: a.published,
-			gradingScheme: a.gradingScheme,
-			institutionName: a.institutionName,
-			facultyName: a.facultyName,
-			securityScore: (a.webcamMonitoring ? 20 : 0) + 
-						   (a.faceVerification ? 20 : 0) + 
-						   (a.gazeTracking ? 20 : 0) + 
-						   (a.browserLockdown ? 20 : 0) + 
-						   (a.tabSwitchDetection ? 20 : 0),
-			complianceStatus: isComplianceFlagged ? "Flagged (Low Security)" : "Compliant",
-			integrityViolationRate: `${rate}%`,
-			createdAt: a.createdAt
-		};
-	}));
+	const formatted = await Promise.all(
+		assessments.map(async (a) => {
+			const isComplianceFlagged = a.browserLockdown === false || a.faceVerification === false;
+			const violations = await prisma.violationAlert.count({
+				where: { attempt: { assessmentId: a.id } },
+			});
+			const rate =
+				a._count.attempts > 0
+					? Math.round((violations / Math.max(a._count.attempts, 1)) * 100 * 10) / 10
+					: 0;
+			return {
+				id: a.id,
+				title: a.title,
+				duration: a.duration,
+				attemptsCount: a._count.attempts,
+				published: a.published,
+				gradingScheme: a.gradingScheme,
+				institutionName: a.institutionName,
+				facultyName: a.facultyName,
+				securityScore:
+					(a.webcamMonitoring ? 20 : 0) +
+					(a.faceVerification ? 20 : 0) +
+					(a.gazeTracking ? 20 : 0) +
+					(a.browserLockdown ? 20 : 0) +
+					(a.tabSwitchDetection ? 20 : 0),
+				complianceStatus: isComplianceFlagged ? "Flagged (Low Security)" : "Compliant",
+				integrityViolationRate: `${rate}%`,
+				createdAt: a.createdAt,
+			};
+		}),
+	);
 
 	sendSuccess(res, formatted, "Assessment compliance metrics retrieved", HTTP_STATUS.OK);
 }
@@ -341,15 +411,30 @@ export async function getDashboardStatsHandler(req: Request, res: Response) {
 	const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 	const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
-	const [totalStudents, totalFaculty, totalAdmins, totalAssessments, activeUsers, onlineUsers,
-		pendingAttempts, completedAttempts, avgIntegrityResult, aiViolations, plagiarismCases,
-		registeredToday, newFacultyThisMonth, totalReports, allUsers, recentLogs] = await Promise.all([
+	const [
+		totalStudents,
+		totalFaculty,
+		totalAdmins,
+		totalAssessments,
+		activeUsers,
+		onlineUsers,
+		pendingAttempts,
+		completedAttempts,
+		avgIntegrityResult,
+		aiViolations,
+		plagiarismCases,
+		registeredToday,
+		newFacultyThisMonth,
+		totalReports,
+		allUsers,
+		recentLogs,
+	] = await Promise.all([
 		prisma.user.count({ where: { role: "user" } }),
 		prisma.user.count({ where: { role: "faculty" } }),
 		prisma.user.count({ where: { role: "admin" } }),
 		prisma.assessment.count(),
 		prisma.user.count({ where: { status: "active" } }),
-		prisma.session.groupBy({ by: ["userId"] }).then(s => s.length),
+		prisma.session.groupBy({ by: ["userId"] }).then((s) => s.length),
 		prisma.assessmentAttempt.count({ where: { status: "started" } }),
 		prisma.assessmentAttempt.count({ where: { status: { in: ["submitted", "graded"] } } }),
 		prisma.assessmentAttempt.aggregate({ _avg: { integrityScore: true } }),
@@ -358,7 +443,10 @@ export async function getDashboardStatsHandler(req: Request, res: Response) {
 		prisma.user.count({ where: { createdAt: { gte: todayStart } } }),
 		prisma.user.count({ where: { role: "faculty", createdAt: { gte: monthStart } } }),
 		prisma.assessmentAttempt.count(),
-		prisma.user.findMany({ select: { department: true, role: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
+		prisma.user.findMany({
+			select: { department: true, role: true, createdAt: true },
+			orderBy: { createdAt: "asc" },
+		}),
 		prisma.userLog.findMany({ orderBy: { createdAt: "desc" }, take: 30 }),
 	]);
 
@@ -377,8 +465,12 @@ export async function getDashboardStatsHandler(req: Request, res: Response) {
 		const d = new Date(now);
 		d.setDate(d.getDate() - i);
 		const dayStr = d.toISOString().slice(0, 10);
-		const students = allUsers.filter(u => u.role === "user" && u.createdAt.toISOString().slice(0, 10) === dayStr).length;
-		const faculty = allUsers.filter(u => u.role === "faculty" && u.createdAt.toISOString().slice(0, 10) === dayStr).length;
+		const students = allUsers.filter(
+			(u) => u.role === "user" && u.createdAt.toISOString().slice(0, 10) === dayStr,
+		).length;
+		const faculty = allUsers.filter(
+			(u) => u.role === "faculty" && u.createdAt.toISOString().slice(0, 10) === dayStr,
+		).length;
 		registrationTrend.push({ date: dayStr, students, faculty });
 	}
 
@@ -398,7 +490,7 @@ export async function getDashboardStatsHandler(req: Request, res: Response) {
 		activeUsers,
 		onlineUsers,
 		departments: departmentDistribution.length,
-		courses: new Set(allUsers.map(u => u.department).filter(Boolean)).size,
+		courses: new Set(allUsers.map((u) => u.department).filter(Boolean)).size,
 		pendingAssessments: pendingAttempts,
 		completedAssessments: completedAttempts,
 		averageIntegrityScore: Math.round(avgIntegrity * 10) / 10,
@@ -422,12 +514,12 @@ export async function getLiveSessionsHandler(req: Request, res: Response) {
 		include: {
 			assessment: { select: { title: true } },
 			student: { select: { name: true, email: true } },
-			_count: { select: { violations: true } }
+			_count: { select: { violations: true } },
 		},
-		orderBy: { startedAt: "desc" }
+		orderBy: { startedAt: "desc" },
 	});
 
-	const sessions = activeSessions.map(s => ({
+	const sessions = activeSessions.map((s) => ({
 		id: s.id,
 		studentName: s.studentName || s.student.name,
 		exam: s.assessment.title,
@@ -435,7 +527,7 @@ export async function getLiveSessionsHandler(req: Request, res: Response) {
 		status: s._count.violations > 0 ? "Flagged" : "Focusing",
 		alerts: s._count.violations,
 		cam: true,
-		startedAt: s.startedAt
+		startedAt: s.startedAt,
 	}));
 
 	sendSuccess(res, sessions, "Live sessions retrieved", HTTP_STATUS.OK);
@@ -450,24 +542,24 @@ export async function getSocAlertsHandler(req: Request, res: Response) {
 				{ action: { contains: "failed" } },
 				{ action: { contains: "reset" } },
 				{ action: { contains: "suspend" } },
-				{ action: { contains: "security" } }
-			]
+				{ action: { contains: "security" } },
+			],
 		},
 		orderBy: { createdAt: "desc" },
-		take: 20
+		take: 20,
 	});
 
 	// Recent violation alerts
 	const violations = await prisma.violationAlert.findMany({
 		orderBy: { timestamp: "desc" },
 		take: 10,
-		include: { attempt: { select: { studentName: true } } }
+		include: { attempt: { select: { studentName: true } } },
 	});
 
 	// Recent threat logs from SecurityAlert
 	const securityAlerts = await prisma.securityAlert.findMany({
 		orderBy: { createdAt: "desc" },
-		take: 20
+		take: 20,
 	});
 
 	const alerts: any[] = [];
@@ -475,10 +567,23 @@ export async function getSocAlertsHandler(req: Request, res: Response) {
 	for (const log of logs) {
 		let severity = "low";
 		let type = "Activity";
-		if (log.action.includes("failed")) { severity = "high"; type = "Unauthorized Access"; }
-		else if (log.action.includes("reset") || log.action.includes("change")) { severity = "medium"; type = "Password Change"; }
-		else if (log.action.includes("suspended")) { severity = "high"; type = "Account Suspension"; }
-		alerts.push({ id: log.id, timestamp: log.createdAt, type, msg: `${log.action} — IP: ${log.ipAddress || "unknown"}`, severity });
+		if (log.action.includes("failed")) {
+			severity = "high";
+			type = "Unauthorized Access";
+		} else if (log.action.includes("reset") || log.action.includes("change")) {
+			severity = "medium";
+			type = "Password Change";
+		} else if (log.action.includes("suspended")) {
+			severity = "high";
+			type = "Account Suspension";
+		}
+		alerts.push({
+			id: log.id,
+			timestamp: log.createdAt,
+			type,
+			msg: `${log.action} — IP: ${log.ipAddress || "unknown"}`,
+			severity,
+		});
 	}
 
 	for (const v of violations) {
@@ -487,7 +592,7 @@ export async function getSocAlertsHandler(req: Request, res: Response) {
 			timestamp: v.timestamp,
 			type: `Integrity: ${v.type}`,
 			msg: `${v.description} — Student: ${v.attempt.studentName}`,
-			severity: v.severity
+			severity: v.severity,
 		});
 	}
 
@@ -497,7 +602,7 @@ export async function getSocAlertsHandler(req: Request, res: Response) {
 			timestamp: sa.createdAt,
 			type: `Threat: ${sa.agentName}`,
 			msg: `${sa.description} (Action: ${sa.actionTaken})`,
-			severity: sa.severity
+			severity: sa.severity,
 		});
 	}
 
@@ -510,25 +615,35 @@ export async function getSocAlertsHandler(req: Request, res: Response) {
 export async function getAdminAuditLogsHandler(req: Request, res: Response) {
 	// Fetch all admin logs from DB and self healing logs from platformState
 	const adminLogs = await prisma.userLog.findMany({
-		orderBy: { createdAt: "desc" }
+		orderBy: { createdAt: "desc" },
 	});
 
 	const state = getPlatformState();
 	const selfHealingLogs = state.selfHealingLogs;
 
-	sendSuccess(res, { adminLogs, selfHealingLogs }, "Audit logs retrieved successfully", HTTP_STATUS.OK);
+	sendSuccess(
+		res,
+		{ adminLogs, selfHealingLogs },
+		"Audit logs retrieved successfully",
+		HTTP_STATUS.OK,
+	);
 }
 
 export async function triggerSelfHealHandler(req: Request, res: Response) {
 	const adminUser = (req as any).user;
-	
+
 	logSelfHealingAction(
 		"Self-Healing Orchestrator",
 		`Manual self-healing maintenance cycle forced by administrator (${adminUser.email}).`,
-		"MONITOR"
+		"MONITOR",
 	);
 
-	sendSuccess(res, null, "Self-healing checks completed. Infrastructure is stable.", HTTP_STATUS.OK);
+	sendSuccess(
+		res,
+		null,
+		"Self-healing checks completed. Infrastructure is stable.",
+		HTTP_STATUS.OK,
+	);
 }
 
 export async function resetUserPasswordHandler(req: Request, res: Response) {
@@ -562,7 +677,7 @@ export async function resetUserPasswordHandler(req: Request, res: Response) {
 
 	// Find user account in prisma and update password
 	const account = await prisma.account.findFirst({
-		where: { userId }
+		where: { userId },
 	});
 
 	if (!account) {
@@ -571,12 +686,12 @@ export async function resetUserPasswordHandler(req: Request, res: Response) {
 
 	await prisma.account.update({
 		where: { id: account.id },
-		data: { password: hashedPassword }
+		data: { password: hashedPassword },
 	});
 
 	// Force log out after password change
 	await prisma.session.deleteMany({
-		where: { userId }
+		where: { userId },
 	});
 
 	const ip = (req.headers["x-forwarded-for"] as string) ?? req.socket.remoteAddress;
@@ -586,10 +701,15 @@ export async function resetUserPasswordHandler(req: Request, res: Response) {
 		userId,
 		`forced password reset and sessions revoked by admin (${adminUser.email})`,
 		ip,
-		ua
+		ua,
 	);
 
-	sendSuccess(res, null, "User password reset successfully and active sessions revoked", HTTP_STATUS.OK);
+	sendSuccess(
+		res,
+		null,
+		"User password reset successfully and active sessions revoked",
+		HTTP_STATUS.OK,
+	);
 }
 
 export async function forceLogoutUserHandler(req: Request, res: Response) {
@@ -607,7 +727,7 @@ export async function forceLogoutUserHandler(req: Request, res: Response) {
 
 	// Revoke sessions
 	await prisma.session.deleteMany({
-		where: { userId }
+		where: { userId },
 	});
 
 	const ip = (req.headers["x-forwarded-for"] as string) ?? req.socket.remoteAddress;
@@ -617,7 +737,7 @@ export async function forceLogoutUserHandler(req: Request, res: Response) {
 		userId,
 		`forced session termination by admin (${adminUser.email})`,
 		ip,
-		ua
+		ua,
 	);
 
 	sendSuccess(res, null, "User sessions terminated successfully", HTTP_STATUS.OK);
@@ -640,8 +760,8 @@ export async function unlockUserHandler(req: Request, res: Response) {
 		where: { id: userId },
 		data: {
 			failedLoginAttempts: 0,
-			lockedUntil: null
-		}
+			lockedUntil: null,
+		},
 	});
 
 	const ip = (req.headers["x-forwarded-for"] as string) ?? req.socket.remoteAddress;
@@ -651,7 +771,7 @@ export async function unlockUserHandler(req: Request, res: Response) {
 		userId,
 		`unlocked user account from failed login state by admin (${adminUser.email})`,
 		ip,
-		ua
+		ua,
 	);
 
 	sendSuccess(res, null, "User account successfully unlocked", HTTP_STATUS.OK);
@@ -667,7 +787,10 @@ export function validatePasswordStrength(password: string) {
 	const hasDigit = /[0-9]/.test(password);
 	const hasSpecial = /[^A-Za-z0-9]/.test(password);
 	if (!hasUpper || !hasLower || !hasDigit || !hasSpecial) {
-		throw new AppError("Password must contain uppercase, lowercase, number, and special character.", HTTP_STATUS.BAD_REQUEST);
+		throw new AppError(
+			"Password must contain uppercase, lowercase, number, and special character.",
+			HTTP_STATUS.BAD_REQUEST,
+		);
 	}
 }
 
@@ -675,13 +798,13 @@ export async function verifyAndSavePasswordHistory(userId: string, password: str
 	const history = await prisma.passwordHistory.findMany({
 		where: { userId },
 		orderBy: { createdAt: "desc" },
-		take: 10
+		take: 10,
 	});
 
 	for (const entry of history) {
 		const match = await verifyPassword({
 			password,
-			hash: entry.hash
+			hash: entry.hash,
 		});
 		if (match) {
 			throw new AppError("Cannot reuse any of your last 10 passwords.", HTTP_STATUS.BAD_REQUEST);
@@ -692,8 +815,8 @@ export async function verifyAndSavePasswordHistory(userId: string, password: str
 	await prisma.passwordHistory.create({
 		data: {
 			userId,
-			hash: newHash
-		}
+			hash: newHash,
+		},
 	});
 }
 
@@ -701,8 +824,16 @@ export async function verifyAndSavePasswordHistory(userId: string, password: str
 export async function createStudentHandler(req: Request, res: Response) {
 	const adminUser = (req as any).user;
 	const {
-		name, email, rollNumber, phoneNumber, department,
-		branch, semester, section, institutionName, password
+		name,
+		email,
+		rollNumber,
+		phoneNumber,
+		department,
+		branch,
+		semester,
+		section,
+		institutionName,
+		password,
 	} = req.body;
 
 	if (!name || !email || !rollNumber || !department || !password) {
@@ -731,7 +862,7 @@ export async function createStudentHandler(req: Request, res: Response) {
 			semester,
 			section,
 			institutionName: institutionName || "SRM University AP",
-		}
+		},
 	});
 
 	await prisma.account.create({
@@ -739,16 +870,16 @@ export async function createStudentHandler(req: Request, res: Response) {
 			userId: newUser.id,
 			accountId: email,
 			providerId: "credential",
-			password: hashedPassword
-		}
+			password: hashedPassword,
+		},
 	});
 
 	// Save to Password History
 	await prisma.passwordHistory.create({
 		data: {
 			userId: newUser.id,
-			hash: hashedPassword
-		}
+			hash: hashedPassword,
+		},
 	});
 
 	// Create notification
@@ -758,8 +889,8 @@ export async function createStudentHandler(req: Request, res: Response) {
 			title: "Account Created",
 			description: "Your student credentials have been set up by the Administrator.",
 			type: "system",
-			priority: "medium"
-		}
+			priority: "medium",
+		},
 	});
 
 	// Log audit trail
@@ -770,7 +901,7 @@ export async function createStudentHandler(req: Request, res: Response) {
 		newUser.id,
 		`created student account: ${email}`,
 		ip,
-		ua
+		ua,
 	);
 
 	// Emit websocket update
@@ -782,10 +913,8 @@ export async function createStudentHandler(req: Request, res: Response) {
 
 export async function createFacultyHandler(req: Request, res: Response) {
 	const adminUser = (req as any).user;
-	const {
-		name, email, academicId, department, designation,
-		subjects, phoneNumber, password
-	} = req.body;
+	const { name, email, academicId, department, designation, subjects, phoneNumber, password } =
+		req.body;
 
 	if (!name || !email || !academicId || !department || !password) {
 		throw new AppError("Required fields missing", HTTP_STATUS.BAD_REQUEST);
@@ -811,8 +940,8 @@ export async function createFacultyHandler(req: Request, res: Response) {
 			department,
 			designation,
 			subjects,
-			section: req.body.section || ""
-		}
+			section: req.body.section || "",
+		},
 	});
 
 	await prisma.account.create({
@@ -820,16 +949,16 @@ export async function createFacultyHandler(req: Request, res: Response) {
 			userId: newUser.id,
 			accountId: email,
 			providerId: "credential",
-			password: hashedPassword
-		}
+			password: hashedPassword,
+		},
 	});
 
 	// Save to Password History
 	await prisma.passwordHistory.create({
 		data: {
 			userId: newUser.id,
-			hash: hashedPassword
-		}
+			hash: hashedPassword,
+		},
 	});
 
 	// Create notification
@@ -839,8 +968,8 @@ export async function createFacultyHandler(req: Request, res: Response) {
 			title: "Account Created",
 			description: "Your faculty credentials have been set up by the Administrator.",
 			type: "system",
-			priority: "medium"
-		}
+			priority: "medium",
+		},
 	});
 
 	const ip = (req.headers["x-forwarded-for"] as string) ?? req.socket.remoteAddress;
@@ -850,7 +979,7 @@ export async function createFacultyHandler(req: Request, res: Response) {
 		newUser.id,
 		`created faculty account: ${email}`,
 		ip,
-		ua
+		ua,
 	);
 
 	const io = getIO();
@@ -886,9 +1015,11 @@ export async function editUserHandler(req: Request, res: Response) {
 			subjects: dataToUpdate.subjects,
 			phoneNumber: dataToUpdate.phoneNumber,
 			designation: dataToUpdate.designation,
-			twoFactorEnabled: dataToUpdate.twoFactorEnabled !== undefined ? !!dataToUpdate.twoFactorEnabled : undefined,
-			emailVerified: dataToUpdate.emailVerified !== undefined ? !!dataToUpdate.emailVerified : undefined,
-		}
+			twoFactorEnabled:
+				dataToUpdate.twoFactorEnabled !== undefined ? !!dataToUpdate.twoFactorEnabled : undefined,
+			emailVerified:
+				dataToUpdate.emailVerified !== undefined ? !!dataToUpdate.emailVerified : undefined,
+		},
 	});
 
 	const ip = (req.headers["x-forwarded-for"] as string) ?? req.socket.remoteAddress;
@@ -898,7 +1029,7 @@ export async function editUserHandler(req: Request, res: Response) {
 		userId,
 		`edited profile data for: ${user.email}`,
 		ip,
-		ua
+		ua,
 	);
 
 	const io = getIO();
@@ -924,8 +1055,8 @@ export async function lockUserHandler(req: Request, res: Response) {
 		where: { id: userId },
 		data: {
 			status: "locked",
-			lockedUntil: new Date(Date.now() + 100 * 365 * 24 * 60 * 60 * 1000)
-		}
+			lockedUntil: new Date(Date.now() + 100 * 365 * 24 * 60 * 60 * 1000),
+		},
 	});
 
 	await prisma.session.deleteMany({ where: { userId } });
@@ -937,7 +1068,7 @@ export async function lockUserHandler(req: Request, res: Response) {
 		userId,
 		`locked account for: ${user.email}`,
 		ip,
-		ua
+		ua,
 	);
 
 	const io = getIO();
@@ -958,7 +1089,7 @@ export async function toggleTwoFactorHandler(req: Request, res: Response) {
 
 	const updatedUser = await prisma.user.update({
 		where: { id: userId },
-		data: { twoFactorEnabled: !!enabled }
+		data: { twoFactorEnabled: !!enabled },
 	});
 
 	const ip = (req.headers["x-forwarded-for"] as string) ?? req.socket.remoteAddress;
@@ -968,10 +1099,15 @@ export async function toggleTwoFactorHandler(req: Request, res: Response) {
 		userId,
 		`toggled 2FA to ${!!enabled} for: ${user.email}`,
 		ip,
-		ua
+		ua,
 	);
 
-	sendSuccess(res, updatedUser, `Two-factor authentication ${!!enabled ? "enabled" : "disabled"}`, HTTP_STATUS.OK);
+	sendSuccess(
+		res,
+		updatedUser,
+		`Two-factor authentication ${enabled ? "enabled" : "disabled"}`,
+		HTTP_STATUS.OK,
+	);
 }
 
 export async function verifyEmailHandler(req: Request, res: Response) {
@@ -985,7 +1121,7 @@ export async function verifyEmailHandler(req: Request, res: Response) {
 
 	const updatedUser = await prisma.user.update({
 		where: { id: userId },
-		data: { emailVerified: true }
+		data: { emailVerified: true },
 	});
 
 	const ip = (req.headers["x-forwarded-for"] as string) ?? req.socket.remoteAddress;
@@ -995,7 +1131,7 @@ export async function verifyEmailHandler(req: Request, res: Response) {
 		userId,
 		`manually verified email address for: ${user.email}`,
 		ip,
-		ua
+		ua,
 	);
 
 	sendSuccess(res, updatedUser, "Email verified successfully", HTTP_STATUS.OK);
@@ -1012,7 +1148,7 @@ export async function forcePasswordResetHandler(req: Request, res: Response) {
 
 	const updatedUser = await prisma.user.update({
 		where: { id: userId },
-		data: { changePasswordAtNextLogin: true }
+		data: { changePasswordAtNextLogin: true },
 	});
 
 	const ip = (req.headers["x-forwarded-for"] as string) ?? req.socket.remoteAddress;
@@ -1022,7 +1158,7 @@ export async function forcePasswordResetHandler(req: Request, res: Response) {
 		userId,
 		`flagged password reset required on next login for: ${user.email}`,
 		ip,
-		ua
+		ua,
 	);
 
 	sendSuccess(res, updatedUser, "Password change required at next login", HTTP_STATUS.OK);
@@ -1033,7 +1169,7 @@ export async function simulateSecurityEventHandler(req: Request, res: Response) 
 	if (!eventType) {
 		throw new AppError("eventType is required", HTTP_STATUS.BAD_REQUEST);
 	}
-	
+
 	const { simulateSecurityEvent } = await import("../services/security-agent");
 	const alert = await simulateSecurityEvent(eventType);
 	sendSuccess(res, alert, "Security event simulated successfully", HTTP_STATUS.OK);
@@ -1046,13 +1182,22 @@ export async function resetAllStudentRisksHandler(req: Request, res: Response) {
 			riskScore: 0,
 			status: "active",
 			suspendedUntil: null,
-			lockedUntil: null
-		}
+			lockedUntil: null,
+		},
 	});
 
 	// Log change
 	const adminUser = (req as any).user;
-	logSelfHealingAction("WAF Security Agent Manager", `All student risk scores and suspensions reset by admin (${adminUser.email})`, "MONITOR");
+	logSelfHealingAction(
+		"WAF Security Agent Manager",
+		`All student risk scores and suspensions reset by admin (${adminUser.email})`,
+		"MONITOR",
+	);
 
-	sendSuccess(res, null, "All student risk scores and suspensions have been reset.", HTTP_STATUS.OK);
+	sendSuccess(
+		res,
+		null,
+		"All student risk scores and suspensions have been reset.",
+		HTTP_STATUS.OK,
+	);
 }

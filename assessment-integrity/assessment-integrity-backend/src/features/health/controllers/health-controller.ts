@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
+import { getPlatformState } from "../../../admin/services/platform-state";
 import { env } from "../../../config/env";
 import { prisma } from "../../../database";
-import { getPlatformState } from "../../../admin/services/platform-state";
 
 export async function getHealth(req: Request, res: Response) {
 	const uptime = process.uptime();

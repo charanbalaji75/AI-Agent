@@ -1,16 +1,16 @@
 import { type IRouter, Router } from "express";
 import {
-  getMessages,
-  getFacultyList,
-  getContacts,
-  getChatRequests,
-  createChatRequest,
-  handleChatRequestAction,
-  reactToMessage,
-  pinMessage,
-  deleteMessage,
-  forwardMessage,
-  markMessagesAsRead
+	createChatRequest,
+	deleteMessage,
+	forwardMessage,
+	getChatRequests,
+	getContacts,
+	getFacultyList,
+	getMessages,
+	handleChatRequestAction,
+	markMessagesAsRead,
+	pinMessage,
+	reactToMessage,
 } from "../controllers/chat-controller";
 
 const router: IRouter = Router();

@@ -17,6 +17,20 @@
   },
   "selfHealingLogs": [
     {
+      "id": "sh-yjhnx66",
+      "timestamp": "2026-07-03T15:44:08.960Z",
+      "component": "WebSocket Proctoring Stream",
+      "action": "Detected 3 orphan streams. Auto-cleaned socket connection leaks.",
+      "status": "HEALED"
+    },
+    {
+      "id": "sh-6pwujhm",
+      "timestamp": "2026-07-03T15:39:38.893Z",
+      "component": "WebSocket Proctoring Stream",
+      "action": "Detected 3 orphan streams. Auto-cleaned socket connection leaks.",
+      "status": "HEALED"
+    },
+    {
       "id": "sh-i13hs16",
       "timestamp": "2026-07-03T15:33:08.792Z",
       "component": "Ollama Local LLM Agent",
@@ -698,20 +712,6 @@
     {
       "id": "sh-57ul065",
       "timestamp": "2026-07-03T09:14:12.127Z",
-      "component": "Self-Healing Orchestrator",
-      "action": "Self-Healing background service successfully initialized.",
-      "status": "MONITOR"
-    },
-    {
-      "id": "sh-fgabp6l",
-      "timestamp": "2026-07-03T09:09:33.705Z",
-      "component": "Ollama Local LLM Agent",
-      "action": "Local API ping timed out. Restarted local background instance.",
-      "status": "HEALED"
-    },
-    {
-      "id": "sh-k1fdwuz",
-      "timestamp": "2026-07-03T09:08:33.689Z",
       "component": "Self-Healing Orchestrator",
       "action": "Self-Healing background service successfully initialized.",
       "status": "MONITOR"
